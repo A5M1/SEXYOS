@@ -3,10 +3,9 @@
  * @brief hid module for SexyOS.
  */
 #include "efi_types.h"
+#include "kernel_api.h"
 #include "lp/hid.h"
 #include "lp/hal.h"
-
-extern LP_API int kapi_read_key(CHAR16 *unicode, UINT16 *scancode);
 
 static void hid_hex(UINT64 value)
 {

@@ -33,6 +33,7 @@ LP_API HANDLE  handle_alloc(HandleTable *t, int type, void *obj,
                             void (*close)(void *obj));
 LP_API void   *handle_get(HandleTable *t, HANDLE h, int type);
 LP_API int     handle_close(HandleTable *t, HANDLE h);
+LP_API void    handle_close_all(HandleTable *t);
 
 LP_API HandleTable *handle_kernel_table(void);
 

@@ -50,9 +50,6 @@ typedef struct {
 LP_API void   syscall_init(void);
 LP_API UINT64 sys_dispatch(SyscallFrame *f);
 
-LP_API void   syscall_set_user_cr3(UINT64 cr3);
-LP_API UINT64 syscall_user_cr3(void);
-
 LP_API int    copyin(void *dst, const void *usrc, UINTN n);
 LP_API int    copyout(void *udst, const void *src, UINTN n);
 

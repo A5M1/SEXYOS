@@ -5,6 +5,7 @@
 #include "platform.h"
 #include "bios_fat.h"
 #include "kplatform.h"
+#include "pmm.h"
 #include "asm.h"
 #include "gdt.h"
 #include "paging.h"
@@ -95,6 +96,7 @@ void bios_kernel_main(void)
     platform_init();
     platform_clear();
     kplatform_init();
+    pmm_init();
     kernel_symbols_init();
 
     cpu_cli();

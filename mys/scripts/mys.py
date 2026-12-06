@@ -90,6 +90,7 @@ ELF_PIC_FLAGS = [
     "-fno-stack-protector",
     "-fno-asynchronous-unwind-tables",
     "-fno-unwind-tables",
+    "-DSEXYOS_USER",
     "-fPIC",
     "-O2",
     "-Wall",
@@ -455,14 +456,14 @@ def build(clean: bool = False) -> None:
         compile_elf_pic(clang, source, out)
         libc_objs.append(out)
     link_so(ld_lld, ESP / "EFI" / "OS" / "libc.so",
-            [asm_elf["mem"], asm_elf["usyscall"], *libc_objs])
+            [asm_elf["mem_sysv"], asm_elf["usyscall"], *libc_objs])
 
     os_objs: list[Path] = []
     for source in OS_SOURCES:
         out = OBJ / "elf" / f"os_{source.stem}.o"
         compile_elf_pic(clang, source, out)
         os_objs.append(out)
-    link_so(ld_lld, ESP / "EFI" / "OS" / "os.so", [*os_objs, asm_elf["serial"]])
+    link_so(ld_lld, ESP / "EFI" / "OS" / "os.so", os_objs)
 
     hid_objs: list[Path] = []
     for source in HID_SOURCES:
@@ -470,14 +471,15 @@ def build(clean: bool = False) -> None:
         compile_elf_pic(clang, source, out)
         hid_objs.append(out)
     link_so(ld_lld, ESP / "EFI" / "OS" / "hid.so",
-            [*hid_objs, asm_elf["cpu"], asm_elf["serial"]])
+            [asm_elf["port_sysv"], *hid_objs])
 
     gfx_objs: list[Path] = []
     for source in GFX_SOURCES:
         out = OBJ / "elf" / f"gfx_{source.stem}.o"
         compile_elf_pic(clang, source, out)
         gfx_objs.append(out)
-    link_so(ld_lld, ESP / "EFI" / "OS" / "3dfx.so", [*gfx_objs, asm_elf["gfx"]])
+    link_so(ld_lld, ESP / "EFI" / "OS" / "3dfx.so",
+            [*gfx_objs, asm_elf["gfx_sysv"]])
 
     ui_objs: list[Path] = []
     for source in UI_SOURCES:
@@ -506,7 +508,7 @@ def build(clean: bool = False) -> None:
         out_exe = ESP / "bin" / f"{app.stem}.sexe"
         compile_elf_pic(clang, app, out_obj)
         link_elf_app(ld_lld, "_start", out_exe,
-                     [app_start, asm_elf["mem"], usyscall_obj, *libc_objs, out_obj])
+                     [app_start, asm_elf["mem_sysv"], usyscall_obj, *libc_objs, out_obj])
 
     mformat = find_tool(
         "MFORMAT",
@@ -684,7 +686,7 @@ def build_user_apps(clang: str, ld_lld: str, dest: Path) -> list[Path]:
         exe = dest / f"{app.stem}.sexe"
         compile_elf_pic(clang, app, obj)
         link_elf_app(ld_lld, "_start", exe,
-                     [asm_elf["app_start"], asm_elf["mem"], asm_elf["usyscall"],
+                     [asm_elf["app_start"], asm_elf["mem_sysv"], asm_elf["usyscall"],
                       *libc_objs, obj])
         built.append(exe)
 

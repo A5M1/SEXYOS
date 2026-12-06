@@ -22,8 +22,16 @@ typedef UINT8  CHAR8;
 typedef UINT16 CHAR16;
 
 #if defined(__x86_64__) || defined(__amd64__)
-#  define LP_API __attribute__((ms_abi))
+#  define KAPI_API __attribute__((ms_abi))
+#  define USER_API __attribute__((sysv_abi))
+#  if defined(SEXYOS_USER)
+#    define LP_API
+#  else
+#    define LP_API __attribute__((ms_abi))
+#  endif
 #else
+#  define KAPI_API
+#  define USER_API
 #  define LP_API
 #endif
 

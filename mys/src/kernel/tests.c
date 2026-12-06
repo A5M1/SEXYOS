@@ -6,6 +6,7 @@
 #include "asm.h"
 #include "kernel_api.h"
 #include "paging.h"
+#include "pmm.h"
 #include "syscall.h"
 #include "process.h"
 #include "tests.h"
@@ -34,7 +35,20 @@ static void log_hex(const char *label, UINT64 value)
 
 void kernel_selftest_early(void)
 {
+    void *a, *b;
+
     paging_selftest();
+    a = pmm_alloc_pages(2);
+    if (a) {
+        memset(a, 0x5A, 2 * 0x1000);
+        pmm_free_pages(a, 2);
+    }
+    b = pmm_alloc_pages(2);
+    if (a && b)
+        serial_write("pmm selftest: ok\n");
+    else
+        serial_write("pmm selftest: FAILED\n");
+    if (b) pmm_free_pages(b, 2);
 }
 
 void kernel_selftest_ring3(void)

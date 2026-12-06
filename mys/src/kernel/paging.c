@@ -75,10 +75,27 @@ UINT64 paging_create_user(void)
     return ptr_to_phys(pml4);
 }
 
+static void free_user_tables(UINT64 *table, int level)
+{
+    UINTN i;
+    if (!table) return;
+    for (i = 0; i < 512; ++i) {
+        UINT64 e = table[i];
+        if (!(e & PTE_P) || (e & PTE_PS)) continue;
+        if (level > 1)
+            free_user_tables(phys_to_ptr(e & ~0xFFFULL), level - 1);
+    }
+    kapi_free_pages(table, 1);
+}
+
 void paging_destroy_user(UINT64 cr3)
 {
-    if (cr3 && cr3 != gKernelCr3)
-        kapi_free_pages(phys_to_ptr(cr3), 1);
+    UINT64 *pml4;
+    if (!cr3 || cr3 == gKernelCr3) return;
+    pml4 = phys_to_ptr(cr3);
+    if (pml4[1] & PTE_P)
+        free_user_tables(phys_to_ptr(pml4[1] & ~0xFFFULL), 3);
+    kapi_free_pages(pml4, 1);
 }
 
 int paging_map_user(UINT64 cr3, UINT64 va, UINT64 pa, UINTN size, int flags)
@@ -90,6 +107,8 @@ int paging_map_user(UINT64 cr3, UINT64 va, UINT64 pa, UINTN size, int flags)
 
     if (!cr3 || (cr3 & 0xFFF)) return -1;
     if ((va & 0xFFF) || (pa & 0xFFF) || (size & 0xFFF)) return -1;
+    if (va < USER_BASE || va >= USER_TOP) return -1;
+    if (size > USER_TOP - va) return -1;
 
     pml4 = phys_to_ptr(cr3);
     i4 = (va >> 39) & 0x1FF;

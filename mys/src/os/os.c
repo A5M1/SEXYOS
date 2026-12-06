@@ -3,30 +3,12 @@
  * @brief os module for SexyOS.
  */
 #include "efi_types.h"
+#include "kernel_api.h"
 #include "lp/hal.h"
 #include "lp/console.h"
 #include "lp/io.h"
 #include "lp/gfx.h"
 #include "lp/sysinfo.h"
-
-extern LP_API void kapi_print(const CHAR16 *s);
-extern LP_API void *kapi_alloc(UINTN size);
-extern LP_API void kapi_free(void *ptr);
-extern LP_API int kapi_read_key(CHAR16 *unicode, UINT16 *scancode);
-extern LP_API int kapi_framebuffer_info(LPFramebuffer *out);
-extern LP_API void *kapi_open_file(const CHAR16 *path, UINT64 mode);
-extern LP_API UINTN kapi_get_file_size(void *handle);
-extern LP_API UINTN kapi_read_file(void *handle, void *buffer, UINTN size);
-extern LP_API UINTN kapi_write_file(void *handle, const void *buffer, UINTN size);
-extern LP_API void kapi_close_file(void *handle);
-extern LP_API void *kapi_open_dir(const CHAR16 *path);
-extern LP_API int kapi_read_dir(void *handle, CHAR16 *name, UINTN maxlen);
-extern LP_API void kapi_close_dir(void *handle);
-extern LP_API UINT64 kapi_get_file_position(void *handle);
-extern LP_API void kapi_set_file_position(void *handle, UINT64 pos);
-extern LP_API void kapi_flush_file(void *handle);
-extern LP_API void *kapi_create_file(const CHAR16 *path);
-extern LP_API void kapi_delete_file(const CHAR16 *path);
 
 static EFI_SYSTEM_TABLE *gST;
 static EFI_HANDLE gImageHandle;
@@ -222,8 +204,6 @@ UINTN get_file_size(void *handle)
     return ((EFI_FILE_INFO*)info)->FileSize;
 }
 
-extern LP_API void kapi_random(void *buf, UINTN len);
-
 void lp_urandom(void *buf, UINTN len)
 {
     kapi_random(buf, len);
@@ -339,10 +319,6 @@ void delete_file(const CHAR16 *path)
     root->Close(root);
 }
 
-extern LP_API int kernel_spawn_task(const CHAR16 *path);
-extern LP_API int kernel_spawn_task_arg(const CHAR16 *path, const CHAR16 *arg);
-extern LP_API void kernel_yield(void);
-
 int lp_spawn(const CHAR16 *path)
 {
     return kernel_spawn_task(path);
@@ -369,9 +345,6 @@ int read_key(CHAR16 *unicode, UINT16 *scancode)
     *scancode = key.ScanCode;
     return 0;
 }
-
-extern LP_API UINT64 kapi_memory_bytes(void);
-extern LP_API UINT64 kapi_uptime_seconds(void);
 
 static void copy8(char *dst, UINTN cap, const char *src)
 {

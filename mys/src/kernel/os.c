@@ -14,6 +14,7 @@
 #include "process.h"
 #include "tests.h"
 #include "kplatform.h"
+#include "pmm.h"
 #include "shell.h"
 #include "lp/gfx.h"
 
@@ -104,14 +105,14 @@ static void *alloc_pages(UINTN pages, int type)
 {
     void *p;
     (void)type;
-    p = kplatform_alloc_pages(pages);
+    p = pmm_alloc_pages(pages);
     if (p) memset(p, 0, pages * PAGE_SIZE);
     return p;
 }
 
 static void free_pages(void *addr, UINTN pages)
 {
-    kplatform_free_pages(addr, pages);
+    pmm_free_pages(addr, pages);
 }
 
 static void *efi_alloc(UINTN size)
@@ -991,10 +992,9 @@ static int gAppDllsLoaded;
 
 static void ensure_app_dlls(void)
 {
-    void (LP_API *os_init)(void*, void*);
-    void (LP_API *hid_start)(void*);
-    void (LP_API *hid_mouse_start)(void);
-    void (LP_API *set_print_hook)(void (LP_API *)(const CHAR16 *));
+    void (USER_API *os_init)(void*, void*);
+    void (USER_API *hid_start)(void*);
+    void (USER_API *hid_mouse_start)(void);
 
     if (gAppDllsLoaded) return;
     gAppDllsLoaded = 1;
@@ -1005,8 +1005,6 @@ static void ensure_app_dlls(void)
     if (load_shared_object(L"\\EFI\\OS\\3dfx.so") != 0) print(L"3dfx.so not found\n");
     if (load_shared_object(L"\\EFI\\OS\\ui.so") != 0)   print(L"ui.so not found\n");
 
-    set_print_hook = (void (LP_API *)(void (LP_API *)(const CHAR16 *)))resolve_symbol("lp_set_print_hook");
-    if (set_print_hook) set_print_hook(kapi_print);
     os_init = resolve_symbol("os_init");
     klog_hex("[dll] os_init ", (UINT64)(UINTN)os_init);
     if (os_init) os_init(gST, gImageHandle);
@@ -1138,6 +1136,7 @@ typedef struct {
     int state;
     UINT64 cr3;
     UINT64 rsp0;
+    void *proc;
     UINT32 *gfx_base;
     UINTN gfx_stride, gfx_w, gfx_h;
     int gfx_set;
@@ -1147,16 +1146,16 @@ static Task gTasks[MAX_TASKS];
 static int gTaskCount;
 static int gCurrent = -1;
 
-static void (*gGfxSetTarget)(UINT32*, UINTN, UINTN, UINTN);
-static void (*gGfxGetTarget)(UINT32**, UINTN*, UINTN*, UINTN*);
+static void (USER_API *gGfxSetTarget)(UINT32*, UINTN, UINTN, UINTN);
+static void (USER_API *gGfxGetTarget)(UINT32**, UINTN*, UINTN*, UINTN*);
 
 static void gfx_hooks(void)
 {
     if (!gGfxSetTarget)
-        gGfxSetTarget = (void (*)(UINT32*, UINTN, UINTN, UINTN))
+        gGfxSetTarget = (void (USER_API *)(UINT32*, UINTN, UINTN, UINTN))
                         resolve_symbol("gfx_set_target");
     if (!gGfxGetTarget)
-        gGfxGetTarget = (void (*)(UINT32**, UINTN*, UINTN*, UINTN*))
+        gGfxGetTarget = (void (USER_API *)(UINT32**, UINTN*, UINTN*, UINTN*))
                         resolve_symbol("gfx_get_target");
 }
 
@@ -1178,6 +1177,7 @@ static void task_apply_gfx(Task *t)
 
 static void task_apply_cpu(Task *t)
 {
+    process_set_current((Process*)t->proc);
     if (t->cr3) cpu_write_cr3(t->cr3);
     else cpu_write_cr3(paging_kernel_cr3());
     if (t->rsp0) tss_set_rsp0(t->rsp0);
@@ -1229,6 +1229,7 @@ static int task_create(void (*entry)(void *), void *arg)
     gTasks[id].state = 1;
     gTasks[id].cr3 = 0;
     gTasks[id].rsp0 = 0;
+    gTasks[id].proc = 0;
     task_capture_gfx(&gTasks[id]);
     return id;
 }
@@ -1239,6 +1240,7 @@ int kernel_spawn_process_task(void *p, UINT64 cr3, UINT64 rsp0)
     if (id >= 0) {
         gTasks[id].cr3 = cr3;
         gTasks[id].rsp0 = rsp0;
+        gTasks[id].proc = p;
     }
     return id;
 }
@@ -1340,17 +1342,7 @@ void kernel_symbols_init(void)
     add_symbol("kapi_framebuffer_info", (void*)kapi_framebuffer_info);
     add_symbol("cpu_cpuid", (void*)cpu_cpuid);
     add_symbol("cpu_idle", (void*)cpu_idle);
-    add_symbol("memcpy", (void*)memcpy);
-    add_symbol("memset", (void*)memset);
-    add_symbol("memmove", (void*)memmove);
-    add_symbol("memcmp", (void*)memcmp);
-    add_symbol("strlen16", (void*)strlen16);
-    add_symbol("strcmp16", (void*)strcmp16);
-    add_symbol("strcpy16", (void*)strcpy16);
-    add_symbol("strcat16", (void*)strcat16);
-    add_symbol("strlen8", (void*)strlen8);
-    add_symbol("strcmp8", (void*)strcmp8);
-    add_symbol("lp_framebuffer_info", (void*)lp_framebuffer_info);
+    add_symbol("serial_write", (void*)serial_write);
     klog_hex("[ldr] kernel_spawn exported at ", (UINT64)(UINTN)kernel_spawn);
 }
 
@@ -1369,6 +1361,7 @@ EFI_STATUS EFIAPI efi_main(EFI_HANDLE ImageHandle, EFI_SYSTEM_TABLE *SystemTable
     gST = SystemTable;
     gImageHandle = ImageHandle;
     kplatform_init();
+    pmm_init();
     gBootEpoch = kapi_epoch();
 
     kernel_symbols_init();

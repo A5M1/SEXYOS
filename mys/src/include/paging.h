@@ -13,6 +13,7 @@
 #define PAGE_NX       0x4
 
 #define USER_BASE     0x0000008000000000ULL
+#define USER_TOP      0x0000010000000000ULL
 
 LP_API void   paging_init(void);
 LP_API UINT64 paging_kernel_cr3(void);

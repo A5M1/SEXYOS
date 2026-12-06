@@ -75,3 +75,18 @@ int handle_close(HandleTable *t, HANDLE h)
     e->close = 0;
     return SYS_OK;
 }
+
+void handle_close_all(HandleTable *t)
+{
+    int i;
+    if (!t) return;
+    for (i = 0; i < HANDLE_MAX; ++i) {
+        HandleEntry *e = &t->entries[i];
+        if (!e->used) continue;
+        if (e->close && e->obj) e->close(e->obj);
+        e->used = 0;
+        e->type = OBJ_NONE;
+        e->obj = 0;
+        e->close = 0;
+    }
+}
