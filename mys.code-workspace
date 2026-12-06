@@ -16,6 +16,10 @@
 	"settings": {
 		"files.exclude": {
 			"**/build": true
+		},
+		"files.associations": {
+			"BOB.nfo": "ini",
+			"BOB*.nfo": "ini"
 		}
 	}
 }

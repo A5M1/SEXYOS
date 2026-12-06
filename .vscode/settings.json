@@ -1,0 +1,6 @@
+{
+    "files.associations": {
+        "BOB.nfo": "ini",
+        "BOB*.nfo": "ini"
+    }
+}

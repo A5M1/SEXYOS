@@ -1,0 +1,381 @@
+[general]
+name = mys
+version = 0.1.0
+build_dir = $(OBJ_DIR)
+source_dir = .
+output_dir = $(OUT_DIR)
+default_target = all
+default_profile = release
+source_ext = .c .asm .s .S
+header_ext = .h .hpp .hxx
+jobs = 0
+
+[vars]
+CC = clang
+LLD_LINK = lld-link
+LD_LLD = ld.lld
+OBJCOPY = objcopy
+MFORMAT = mformat
+MCOPY = mcopy
+MMD = mmd
+SFDISK = sfdisk
+XORRISO = xorriso
+
+SRC = mys/src
+INCLUDE = $(SRC)/include
+OBJ_DIR = build/obj
+OUT_DIR = build/esp
+BIOS_DIR = build/bios
+ARM_DIR = build/arm64
+
+WARN = -O2 -Wall -Wextra -Wno-unused-parameter -Wno-unused-command-line-argument
+COMMON = -ffreestanding -fno-builtin -fshort-wchar -mno-red-zone -fno-stack-protector -fno-asynchronous-unwind-tables -fno-unwind-tables
+COFF_FLAGS = --target=x86_64-pc-win32-coff $(COMMON) -mno-stack-arg-probe $(WARN)
+ELF_FLAGS = --target=x86_64-unknown-none $(COMMON) -DSEXYOS_USER -fPIC $(WARN)
+LINUX_FLAGS = --target=x86_64-unknown-linux-gnu -ffreestanding -fno-builtin -fno-pic -fno-pie -fno-stack-protector -fno-asynchronous-unwind-tables $(WARN)
+BIOS_FLAGS = --target=x86_64-none-elf $(COMMON) -fno-vectorize -fno-slp-vectorize $(WARN)
+ARM_FLAGS = --target=aarch64-none-elf $(COMMON) -mno-stack-arg-probe -fPIC $(WARN)
+
+COFF_LINK = $(LLD_LINK) /nologo /subsystem:efi_application /entry:efi_entry /nodefaultlib /machine:x64 /fixed:no /dynamicbase
+ELF_LINK = "$(LD_LLD)" -shared -Bsymbolic
+LINUX_LINK = "$(LD_LLD)" -static -e _start
+ARM_LINK = "$(LD_LLD)" -shared -Bsymbolic
+ELF_PATCH = 7=0x53 8=0x01 9=SEXYOS
+
+[compiler:clang-coff]
+path = $(CC)
+object_ext = .o
+include_flag = -I
+compile = $CC $(COFF_FLAGS) $INCLUDES -c $SRC -o $OBJ
+link = $(COFF_LINK) /out:$OUT $OBJS
+
+[compiler:clang-elf]
+path = $(CC)
+object_ext = .o
+include_flag = -I
+compile = $CC $(ELF_FLAGS) $INCLUDES -c $SRC -o $OBJ
+link = $(ELF_LINK) -o $OUT $OBJS
+shared = $(ELF_LINK) -o $OUT $OBJS
+
+[compiler:clang-app]
+path = $(CC)
+object_ext = .o
+include_flag = -I
+compile = $CC $(ELF_FLAGS) $INCLUDES -c $SRC -o $OBJ
+link = $(ELF_LINK) -e _start -o $OUT $OBJS
+
+[compiler:clang-linux]
+path = $(CC)
+object_ext = .o
+include_flag = -I
+compile = $CC $(LINUX_FLAGS) $INCLUDES -c $SRC -o $OBJ
+link = $(LINUX_LINK) -o $OUT $OBJS
+
+[compiler:clang-mbr]
+path = $(CC)
+object_ext = .o
+compile = $CC --target=i386-none-elf -c $SRC -o $OBJ
+link = "$(LD_LLD)" --image-base=0 -Ttext 0x7C00 -e _start -o $OUT $OBJS
+
+[compiler:clang-stage2]
+path = $(CC)
+object_ext = .o
+compile = $CC --target=i386-none-elf -c $SRC -o $OBJ
+link = "$(LD_LLD)" --image-base=0 -Ttext 0x8000 -e _start -o $OUT $OBJS
+
+[compiler:clang-bios]
+path = $(CC)
+object_ext = .o
+include_flag = -I
+compile = $CC $(BIOS_FLAGS) $INCLUDES -c $SRC -o $OBJ
+link = "$(LD_LLD)" --image-base=0 -Ttext 0x10000 -e _start64 -o $OUT $OBJS
+
+[compiler:clang-arm64]
+path = $(CC)
+object_ext = .o
+include_flag = -I
+compile = $CC $(ARM_FLAGS) $INCLUDES -c $SRC -o $OBJ
+link = $(ARM_LINK) -o $OUT $OBJS
+shared = $(ARM_LINK) -o $OUT $OBJS
+
+[profile:release]
+compile_flags =
+link_flags =
+
+[profile:debug]
+compile_flags = -g -O0
+link_flags =
+
+[target:bootx64]
+type = executable
+compiler = clang-coff
+output = EFI/BOOT/BOOTX64.EFI
+sources = $(SRC)/boot/*.c $(SRC)/boot/uefi/efi_entry.asm $(SRC)/hal/serial.asm
+include_dirs = $(INCLUDE)
+
+[target:os-efi]
+type = executable
+compiler = clang-coff
+output = EFI/OS/os.efi
+sources = $(SRC)/kernel/*.c $(SRC)/kernel/uefi/*.c $(SRC)/hid/*.c $(SRC)/compat/*.c $(SRC)/crypto/*.c $(SRC)/hal/*.asm $(SRC)/boot/uefi/*.asm
+include_dirs = $(INCLUDE)
+
+[target:libc]
+type = shared
+compiler = clang-elf
+patch = $(ELF_PATCH)
+output = EFI/OS/libc.so
+sources = $(SRC)/libc/*.c $(SRC)/hal/elf/mem_sysv.asm $(SRC)/hal/elf/usyscall.asm
+include_dirs = $(INCLUDE)
+
+[target:os]
+type = shared
+compiler = clang-elf
+patch = $(ELF_PATCH)
+output = EFI/OS/os.so
+sources = $(SRC)/os/*.c
+include_dirs = $(INCLUDE)
+
+[target:hid]
+type = shared
+compiler = clang-elf
+patch = $(ELF_PATCH)
+output = EFI/OS/hid.so
+sources = $(SRC)/hid/*.c $(SRC)/hal/elf/port_sysv.asm
+include_dirs = $(INCLUDE)
+
+[target:gfx]
+type = shared
+compiler = clang-elf
+patch = $(ELF_PATCH)
+output = EFI/OS/3dfx.so
+sources = $(SRC)/drivers/gfx/*.c $(SRC)/hal/elf/gfx_sysv.asm
+include_dirs = $(INCLUDE)
+
+[target:ui]
+type = shared
+compiler = clang-elf
+patch = $(ELF_PATCH)
+output = EFI/OS/ui.so
+sources = $(SRC)/ui/*.c
+include_dirs = $(INCLUDE)
+
+[target:hello]
+type = executable
+compiler = clang-linux
+output = bin/hello.sexe
+sources = $(SRC)/linux/*.c
+include_dirs = $(INCLUDE)
+
+[target:app-%]
+type = executable
+compiler = clang-app
+patch = $(ELF_PATCH)
+each = $(SRC)/apps/%.c
+output = bin/%.sexe
+sources = $(SRC)/apps/%.c $(SRC)/hal/elf/app_start.asm $(SRC)/hal/elf/mem_sysv.asm $(SRC)/hal/elf/usyscall.asm $(SRC)/libc/*.c
+include_dirs = $(INCLUDE)
+
+[target:apps]
+type = object
+compiler = clang-app
+sources = $BUILD_DIR/empty/*.c
+depends = app-*
+
+[target:uefi-artifacts]
+type = object
+compiler = clang-app
+sources = $BUILD_DIR/empty/*.c
+depends = bootx64 os-efi libc os hid gfx ui hello apps
+
+[target:stage]
+type = object
+compiler = clang-app
+sources = $BUILD_DIR/empty/*.c
+depends = uefi-artifacts
+actions.1 = mkdir $(OUT_DIR)/etc $(OUT_DIR)/home/user $(OUT_DIR)/var/log $(OUT_DIR)/var/tmp $(OUT_DIR)/tmp $(OUT_DIR)/dev $(OUT_DIR)/usr/lib $(OUT_DIR)/root
+actions.2 = write $(OUT_DIR)/etc/os-release "NAME=SexyOS"
+actions.3 = append $(OUT_DIR)/etc/os-release "ID=sexyos"
+actions.4 = append $(OUT_DIR)/etc/os-release "VERSION=0.1"
+actions.5 = append $(OUT_DIR)/etc/os-release "PRETTY_NAME=SexyOS 0.1"
+actions.6 = write $(OUT_DIR)/etc/hostname "sexyos"
+actions.7 = write $(OUT_DIR)/etc/motd "Welcome to SexyOS."
+actions.8 = write $(OUT_DIR)/etc/desktop.conf "Terminal|term.sexe|shell"
+actions.9 = append $(OUT_DIR)/etc/desktop.conf "Pong|pong.sexe|pong"
+actions.10 = append $(OUT_DIR)/etc/desktop.conf "Mouse|mouse.sexe|mouse"
+actions.11 = append $(OUT_DIR)/etc/desktop.conf "Random|rand.sexe|system"
+actions.12 = append $(OUT_DIR)/etc/desktop.conf "Sysinfo|sexyfetch.sexe|system"
+actions.13 = write $(OUT_DIR)/home/user/README "Your home directory."
+actions.14 = write $(OUT_DIR)/var/log/README "System logs."
+
+[target:uefi-image]
+type = object
+compiler = clang-app
+output_dir = build
+output = sexyos.img
+depends = stage
+actions.1 = write build/gpt.txt "label: gpt"
+actions.2 = append build/gpt.txt 'start=2048, type=C12A7328-F81F-11D2-BA4B-00A0C93EC93B, name="EFI System"'
+actions.3 = truncate build/sexyos.img 134217728
+actions.4 = runstdin build/gpt.txt $(SFDISK) build/sexyos.img
+actions.5 = run $(MFORMAT) -i build/sexyos.img@@1048576 -F -v SEXYOS ::
+actions.6 = run $(MMD) -i build/sexyos.img@@1048576 ::/EFI ::/EFI/BOOT ::/EFI/OS ::/bin ::/etc ::/home ::/home/user ::/var ::/var/log ::/var/tmp ::/tmp ::/dev ::/usr ::/usr/lib ::/root
+actions.7 = run $(MCOPY) -i build/sexyos.img@@1048576 $(OUT_DIR)/EFI/BOOT/BOOTX64.EFI ::/EFI/BOOT/BOOTX64.EFI
+actions.8 = run $(MCOPY) -s -i build/sexyos.img@@1048576 $(OUT_DIR)/EFI/OS ::/EFI/OS
+actions.9 = run $(MCOPY) -s -i build/sexyos.img@@1048576 $(OUT_DIR)/bin ::/bin
+actions.10 = run $(MCOPY) -s -i build/sexyos.img@@1048576 $(OUT_DIR)/etc ::/etc
+actions.11 = run $(MCOPY) -s -i build/sexyos.img@@1048576 $(OUT_DIR)/home/user ::/home/user
+actions.12 = run $(MCOPY) -s -i build/sexyos.img@@1048576 $(OUT_DIR)/var/log ::/var/log
+actions.13 = truncate build/efiboot.img 16777216
+actions.14 = run $(MFORMAT) -i build/efiboot.img -v SEXYOS ::
+actions.15 = run $(MMD) -i build/efiboot.img ::/EFI ::/EFI/BOOT ::/EFI/OS ::/bin ::/etc ::/home ::/home/user ::/var ::/var/log ::/var/tmp ::/tmp ::/dev ::/usr ::/usr/lib ::/root
+actions.16 = run $(MCOPY) -i build/efiboot.img $(OUT_DIR)/EFI/BOOT/BOOTX64.EFI ::/EFI/BOOT/BOOTX64.EFI
+actions.17 = run $(MCOPY) -s -i build/efiboot.img $(OUT_DIR)/EFI/OS ::/EFI/OS
+actions.18 = run $(MCOPY) -s -i build/efiboot.img $(OUT_DIR)/bin ::/bin
+actions.19 = run $(MCOPY) -s -i build/efiboot.img $(OUT_DIR)/etc ::/etc
+actions.20 = run $(MCOPY) -s -i build/efiboot.img $(OUT_DIR)/home/user ::/home/user
+actions.21 = run $(MCOPY) -s -i build/efiboot.img $(OUT_DIR)/var/log ::/var/log
+
+[target:iso]
+type = object
+compiler = clang-app
+output_dir = build
+output = sexyos.iso
+depends = uefi-image
+actions.1 = remove build/iso_tree
+actions.2 = copytree $(OUT_DIR) build/iso_tree
+actions.3 = copy build/efiboot.img build/iso_tree/efi.img
+actions.4 = run $(XORRISO) -as mkisofs -iso-level 3 -V SEXYOS -eltorito-platform efi -e efi.img -no-emul-boot -o build/sexyos.iso build/iso_tree
+
+[target:uefi]
+type = object
+compiler = clang-app
+sources = $BUILD_DIR/empty/*.c
+depends = iso
+
+[target:bios-mbr-elf]
+type = executable
+compiler = clang-mbr
+output_dir = $(BIOS_DIR)
+output = mbr.elf
+sources = $(SRC)/boot/bios/mbr.asm
+
+[target:bios-mbr-bin]
+type = object
+compiler = clang-mbr
+output_dir = $(BIOS_DIR)
+output = mbr.bin
+sources = $BUILD_DIR/empty/*.c
+depends = bios-mbr-elf
+actions.1 = run $(OBJCOPY) -O binary $(BIOS_DIR)/mbr.elf $(BIOS_DIR)/mbr.bin
+
+[target:bios-stage2-elf]
+type = executable
+compiler = clang-stage2
+output_dir = $(BIOS_DIR)
+output = stage2.elf
+sources = $(SRC)/boot/bios/stage2.asm
+
+[target:bios-stage2-bin]
+type = object
+compiler = clang-stage2
+output_dir = $(BIOS_DIR)
+output = stage2.bin
+sources = $BUILD_DIR/empty/*.c
+depends = bios-stage2-elf
+actions.1 = run $(OBJCOPY) -O binary $(BIOS_DIR)/stage2.elf $(BIOS_DIR)/stage2.bin
+
+[target:bios-kernel-elf]
+type = executable
+compiler = clang-bios
+output_dir = $(BIOS_DIR)
+output = bios_kernel.elf
+sources = $(SRC)/kernel/*.c $(SRC)/hid/*.c $(SRC)/compat/*.c $(SRC)/crypto/*.c $(SRC)/boot/bios/*.c $(SRC)/drivers/gfx/*.c $(SRC)/boot/bios/bios_kernel_entry.asm $(SRC)/hal/*.asm $(SRC)/drivers/gfx/gfx.asm
+include_dirs = $(INCLUDE)
+
+[target:bios-kernel-bin]
+type = object
+compiler = clang-bios
+output_dir = $(BIOS_DIR)
+output = bios_kernel.bin
+sources = $BUILD_DIR/empty/*.c
+depends = bios-kernel-elf
+actions.1 = run $(OBJCOPY) -O binary $(BIOS_DIR)/bios_kernel.elf $(BIOS_DIR)/bios_kernel.bin
+
+[target:bios-fat]
+type = object
+compiler = clang-app
+output_dir = $(BIOS_DIR)
+output = fat.img
+sources = $BUILD_DIR/empty/*.c
+depends = apps libc os hid gfx ui
+actions.1 = truncate $(BIOS_DIR)/fat.img 16777216
+actions.2 = run $(MFORMAT) -i $(BIOS_DIR)/fat.img -v SEXYOS ::
+actions.3 = run $(MCOPY) -i $(BIOS_DIR)/fat.img $(SRC)/boot/bios/hello.txt ::/HELLO.TXT
+actions.4 = write $(BIOS_DIR)/os-release "NAME=SexyOS"
+actions.5 = append $(BIOS_DIR)/os-release "ID=sexyos"
+actions.6 = append $(BIOS_DIR)/os-release "VERSION=0.1"
+actions.7 = write $(BIOS_DIR)/hostname "sexyos"
+actions.8 = write $(BIOS_DIR)/motd "Welcome to SexyOS."
+actions.9 = write $(BIOS_DIR)/desktop.conf "Terminal|term.sexe|shell"
+actions.10 = append $(BIOS_DIR)/desktop.conf "Pong|pong.sexe|pong"
+actions.11 = append $(BIOS_DIR)/desktop.conf "Mouse|mouse.sexe|mouse"
+actions.12 = append $(BIOS_DIR)/desktop.conf "Random|rand.sexe|system"
+actions.13 = append $(BIOS_DIR)/desktop.conf "Sysinfo|sexyfetch.sexe|system"
+actions.14 = run $(MCOPY) -i $(BIOS_DIR)/fat.img $(BIOS_DIR)/os-release ::/os-release
+actions.15 = run $(MCOPY) -i $(BIOS_DIR)/fat.img $(BIOS_DIR)/hostname ::/hostname
+actions.16 = run $(MCOPY) -i $(BIOS_DIR)/fat.img $(BIOS_DIR)/motd ::/motd
+actions.17 = run $(MCOPY) -i $(BIOS_DIR)/fat.img $(BIOS_DIR)/desktop.conf ::/desktop.conf
+actions.18 = run $(MCOPY) -s -i $(BIOS_DIR)/fat.img $(OUT_DIR)/bin ::/
+actions.19 = run $(MCOPY) -i $(BIOS_DIR)/fat.img $(OUT_DIR)/EFI/OS/libc.so ::/libc.so
+actions.20 = run $(MCOPY) -i $(BIOS_DIR)/fat.img $(OUT_DIR)/EFI/OS/os.so ::/os.so
+actions.21 = run $(MCOPY) -i $(BIOS_DIR)/fat.img $(OUT_DIR)/EFI/OS/hid.so ::/hid.so
+actions.22 = run $(MCOPY) -i $(BIOS_DIR)/fat.img $(OUT_DIR)/EFI/OS/3dfx.so ::/3dfx.so
+actions.23 = run $(MCOPY) -i $(BIOS_DIR)/fat.img $(OUT_DIR)/EFI/OS/ui.so ::/ui.so
+
+[target:bios-img]
+type = object
+compiler = clang-app
+output_dir = build
+output = mbr.img
+sources = $BUILD_DIR/empty/*.c
+depends = bios-mbr-bin bios-stage2-bin bios-kernel-bin bios-fat
+actions.1 = truncate build/mbr.img 17825792
+actions.2 = embed build/mbr.img $(BIOS_DIR)/mbr.bin 0
+actions.3 = embed build/mbr.img $(BIOS_DIR)/stage2.bin 512
+actions.4 = embed build/mbr.img $(BIOS_DIR)/bios_kernel.bin 8704
+actions.5 = embed build/mbr.img $(BIOS_DIR)/fat.img 1048576
+
+[target:bios]
+type = object
+compiler = clang-app
+sources = $BUILD_DIR/empty/*.c
+depends = bios-img
+
+[target:arm64-libc]
+type = shared
+compiler = clang-arm64
+patch = $(ELF_PATCH)
+output_dir = $(ARM_DIR)/lib
+output = libc.so
+sources = $(SRC)/hal/arm64/*.S $(SRC)/libc/*.c
+include_dirs = $(INCLUDE)
+
+[target:arm64-objects]
+type = object
+compiler = clang-arm64
+sources = $(SRC)/os/*.c $(SRC)/ui/*.c $(SRC)/drivers/gfx/*.c $(SRC)/hid/*.c
+include_dirs = $(INCLUDE)
+
+[target:arm64]
+type = object
+compiler = clang-arm64
+sources = $BUILD_DIR/empty/*.c
+depends = arm64-libc arm64-objects
+
+
+[target:all]
+type = object
+compiler = clang-app
+sources = $BUILD_DIR/empty/*.c
+depends = uefi bios arm64
