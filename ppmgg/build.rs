@@ -11,7 +11,7 @@ fn main() {
     resource.set_icon("serial.ico");
     resource.set("ProductName", "ppmgg");
     resource.set("FileDescription", "QEMU driver with live preview");
-    resource.set("LegalCopyright", "MIT licensed");
+    resource.set("LegalCopyright", "ABNGSLV2 License (c) abndev 2026");
     resource
         .compile()
         .expect("failed to compile Windows resources (is the Windows SDK installed?)");
