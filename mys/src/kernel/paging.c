@@ -1,0 +1,196 @@
+/**
+ * @file src/kernel/paging.c
+ * @brief user address spaces and page tables
+ */
+#include "paging.h"
+#include "kernel_api.h"
+#include "lp/hal.h"
+
+#define PTE_P    0x001ULL
+#define PTE_RW   0x002ULL
+#define PTE_US   0x004ULL
+#define PTE_PS   0x080ULL
+#define PTE_NX   (1ULL << 63)
+
+static UINT64 gKernelCr3;
+
+static UINT64 *phys_to_ptr(UINT64 pa)
+{
+    return (UINT64*)(UINTN)pa;
+}
+
+static UINT64 ptr_to_phys(const void *p)
+{
+    return (UINT64)(UINTN)p;
+}
+
+static UINT64 *table_alloc(void)
+{
+    UINT64 *t = (UINT64*)kapi_alloc_pages(1, 0);
+    UINTN i;
+    if (!t) return 0;
+    for (i = 0; i < 512; ++i) t[i] = 0;
+    return t;
+}
+
+static UINT64 *table_next(UINT64 *entry)
+{
+    UINT64 e = *entry;
+    UINT64 *t;
+
+    if (e & PTE_P) {
+        if (e & PTE_PS) return 0;
+        return phys_to_ptr(e & ~0xFFFULL);
+    }
+    t = table_alloc();
+    if (!t) return 0;
+    *entry = ptr_to_phys(t) | PTE_P | PTE_RW | PTE_US;
+    return t;
+}
+
+void paging_init(void)
+{
+    gKernelCr3 = cpu_cr3_phys();
+    serial_write("paging: ready\n");
+}
+
+UINT64 paging_kernel_cr3(void)
+{
+    return gKernelCr3;
+}
+
+UINT64 paging_create_user(void)
+{
+    UINT64 *kpml4;
+    UINT64 *pml4;
+    UINTN i;
+
+    if (!gKernelCr3) gKernelCr3 = cpu_cr3_phys();
+    kpml4 = phys_to_ptr(gKernelCr3);
+    pml4 = table_alloc();
+    if (!pml4) return 0;
+    for (i = 0; i < 512; ++i) pml4[i] = kpml4[i];
+
+    pml4[1] = 0;
+    return ptr_to_phys(pml4);
+}
+
+void paging_destroy_user(UINT64 cr3)
+{
+    if (cr3 && cr3 != gKernelCr3)
+        kapi_free_pages(phys_to_ptr(cr3), 1);
+}
+
+int paging_map_user(UINT64 cr3, UINT64 va, UINT64 pa, UINTN size, int flags)
+{
+    UINT64 *pml4, *pdpt, *pd, *pt;
+    UINTN i4, i3, i2, i1;
+    UINT64 pte;
+    UINTN off;
+
+    if (!cr3 || (cr3 & 0xFFF)) return -1;
+    if ((va & 0xFFF) || (pa & 0xFFF) || (size & 0xFFF)) return -1;
+
+    pml4 = phys_to_ptr(cr3);
+    i4 = (va >> 39) & 0x1FF;
+    if (i4 == 0) return -1;
+    i3 = (va >> 30) & 0x1FF;
+    i2 = (va >> 21) & 0x1FF;
+    i1 = (va >> 12) & 0x1FF;
+
+    pdpt = table_next(&pml4[i4]);
+    if (!pdpt) return -1;
+    pd = table_next(&pdpt[i3]);
+    if (!pd) return -1;
+    pt = table_next(&pd[i2]);
+    if (!pt) return -1;
+
+    pte = pa | PTE_P;
+    if (flags & PAGE_WRITE) pte |= PTE_RW;
+    if (flags & PAGE_USER)  pte |= PTE_US;
+    if (flags & PAGE_NX)    pte |= PTE_NX;
+
+    for (off = 0; off < size; off += 0x1000) {
+        UINTN idx = i1 + (off >> 12);
+        if (idx >= 512) return -1;
+        pt[idx] = pte + off;
+    }
+    return 0;
+}
+
+int paging_unmap(UINT64 cr3, UINT64 va, UINTN size)
+{
+    UINT64 *pml4, *pdpt, *pd, *pt;
+    UINTN off;
+    int done = 0;
+
+    if (!cr3) return -1;
+    pml4 = phys_to_ptr(cr3);
+    pdpt = phys_to_ptr(pml4[(va >> 39) & 0x1FF]);
+    if (!pdpt) return -1;
+    pd = phys_to_ptr(pdpt[(va >> 30) & 0x1FF]);
+    if (!pd) return -1;
+    pt = phys_to_ptr(pd[(va >> 21) & 0x1FF]);
+    if (!pt) return -1;
+
+    for (off = 0; off < size; off += 0x1000) {
+        UINTN idx = ((va >> 12) & 0x1FF) + (off >> 12);
+        if (idx >= 512) break;
+        if (pt[idx] & PTE_P) {
+            pt[idx] = 0;
+            if (cr3 == (cpu_cr3_phys()))
+                cpu_invlpg((void*)(UINTN)(va + off));
+            done++;
+        }
+    }
+    return done ? 0 : -1;
+}
+
+void paging_switch(UINT64 cr3)
+{
+    if (cr3) cpu_write_cr3(cr3);
+}
+
+UINT64 paging_query(UINT64 cr3, UINT64 va)
+{
+    UINT64 *pml4, *pdpt, *pd, *pt;
+
+    if (!cr3) return 0;
+    pml4 = phys_to_ptr(cr3);
+    if (!(pml4[(va >> 39) & 0x1FF] & PTE_P)) return 0;
+    pdpt = phys_to_ptr(pml4[(va >> 39) & 0x1FF] & ~0xFFFULL);
+    if (!(pdpt[(va >> 30) & 0x1FF] & PTE_P)) return 0;
+    pd = phys_to_ptr(pdpt[(va >> 30) & 0x1FF] & ~0xFFFULL);
+    if (!(pd[(va >> 21) & 0x1FF] & PTE_P)) return 0;
+    if (pd[(va >> 21) & 0x1FF] & PTE_PS) return pd[(va >> 21) & 0x1FF];
+    pt = phys_to_ptr(pd[(va >> 21) & 0x1FF] & ~0xFFFULL);
+    return pt[(va >> 12) & 0x1FF];
+}
+
+void paging_selftest(void)
+{
+    UINT64 cr3;
+    void *page;
+    UINT64 pte;
+
+    cr3 = paging_create_user();
+    page = kapi_alloc_pages(1, 0);
+    if (!cr3 || !page) {
+        serial_write("paging selftest: alloc failed\n");
+        return;
+    }
+    if (paging_map_user(cr3, USER_BASE, ptr_to_phys(page), 0x1000,
+                        PAGE_WRITE | PAGE_USER) != 0) {
+        serial_write("paging selftest: map failed\n");
+        return;
+    }
+    pte = paging_query(cr3, USER_BASE);
+    if ((pte & PTE_P) && (pte & PTE_US))
+        serial_write("paging selftest: ok\n");
+    else
+        serial_write("paging selftest: bad pte\n");
+
+    paging_unmap(cr3, USER_BASE, 0x1000);
+    kapi_free_pages(page, 1);
+    paging_destroy_user(cr3);
+}

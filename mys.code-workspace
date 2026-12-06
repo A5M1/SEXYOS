@@ -1,0 +1,21 @@
+{
+	"folders": [
+		{
+			"path": "./mys"
+		},
+		{
+			"path": "./ext24"
+		},
+		{
+			"path": "ppmgg"
+		},
+		{
+			"path": "libaes_asm"
+		}
+	],
+	"settings": {
+		"files.exclude": {
+			"**/build": true
+		}
+	}
+}

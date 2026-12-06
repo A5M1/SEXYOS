@@ -1,0 +1,106 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<svg id="Layer_1" xmlns="http://www.w3.org/2000/svg" version="1.1" viewBox="0 0 512 512">
+  <!-- Generator: Adobe Illustrator 30.4.0, SVG Export Plug-In . SVG Version: 2.1.4 Build 226)  -->
+  <defs>
+    <style>
+      .st0 {
+        stroke-width: 1.09px;
+      }
+
+      .st0, .st1, .st2, .st3 {
+        stroke: #000;
+        stroke-miterlimit: 10;
+      }
+
+      .st0, .st2, .st3 {
+        fill: none;
+      }
+
+      .st4 {
+        fill: #2a2a2a;
+      }
+
+      .st5 {
+        fill: #382f2f;
+      }
+
+      .st6 {
+        fill: #2d2d2d;
+      }
+
+      .st7 {
+        fill: #383838;
+      }
+
+      .st8 {
+        fill: #fcc;
+      }
+
+      .st1 {
+        fill: #fff;
+        stroke-width: .24px;
+      }
+
+      .st2 {
+        stroke-width: .5px;
+      }
+
+      .st9 {
+        fill: #686868;
+      }
+
+      .st10 {
+        fill: #6d6d6d;
+      }
+
+      .st3 {
+        stroke-width: .66px;
+      }
+
+      .st11 {
+        fill: #474747;
+      }
+
+      .st12 {
+        font-size: 28.73px;
+      }
+
+      .st12, .st13 {
+        font-family: MyriadPro-Regular, 'Myriad Pro';
+      }
+
+      .st13 {
+        font-size: 124.87px;
+      }
+    </style>
+  </defs>
+  <g>
+    <rect width="512" height="512" rx="26" ry="26"/>
+    <rect class="st0" width="512" height="512" rx="26" ry="26"/>
+  </g>
+  <g>
+    <g>
+      <rect class="st5" x="97.07" y="104.51" width="338.24" height="281.27" rx="15.66" ry="15.66"/>
+      <rect class="st3" x="97.07" y="104.51" width="338.24" height="281.27" rx="15.66" ry="15.66"/>
+    </g>
+    <g>
+      <rect class="st8" x="124.44" y="164.56" width="283.51" height="194.46" rx="11.92" ry="11.92"/>
+      <rect class="st2" x="124.44" y="164.56" width="283.51" height="194.46" rx="11.92" ry="11.92"/>
+    </g>
+    <ellipse class="st1" cx="139.75" cy="132.98" rx="15.31" ry="14.23"/>
+    <ellipse class="st1" cx="182.79" cy="132.98" rx="15.31" ry="14.23"/>
+    <ellipse class="st1" cx="225.82" cy="132.98" rx="15.31" ry="14.23"/>
+    <text class="st12" transform="translate(392.43 140.03) scale(1.89 1)"><tspan x="0" y="0">X</tspan></text>
+    <text class="st13" transform="translate(139.75 296.61) scale(1.1 1)"><tspan x="0" y="0">&gt;/</tspan></text>
+  </g>
+  <g>
+    <rect class="st7" x="299.09" y="301.6" width="136.22" height="82.48" rx="8.88" ry="8.88" data-original="#b5b5b5"/>
+    <path class="st10" d="M299.09,310.29v62.95h122.6c2.51,0,4.54-1.94,4.54-4.34v-67.29h-118.06c-5.02,0-9.08,3.89-9.08,8.68" data-original="#cccccc"/>
+    <rect class="st9" x="326.34" y="318.97" width="81.73" height="47.75" rx="4.44" ry="4.44" data-original="#686868"/>
+    <ellipse class="st6" cx="312.71" cy="342.85" rx="4.54" ry="4.34" data-original="#939393"/>
+    <ellipse class="st6" cx="421.69" cy="342.85" rx="4.54" ry="4.34" data-original="#939393"/>
+    <path class="st4" d="M335.42,340.68h63.57v17.37h-63.57v-17.37Z" data-original="#2a2a2a"/>
+    <path class="st11" d="M392.18,349.36v-8.68h-56.76v10.85h54.49c1.25,0,2.27-.97,2.27-2.17" data-original="#474747"/>
+    <path d="M337.69,334.16h4.54v6.51h-4.54v-6.51ZM346.77,334.16h4.54v6.51h-4.54v-6.51ZM355.85,334.16h4.54v6.51h-4.54v-6.51ZM364.93,334.16h4.54v6.51h-4.54v-6.51ZM374.01,334.16h4.54v6.51h-4.54v-6.51ZM383.09,334.16h4.54v6.51h-4.54v-6.51ZM392.18,334.16h4.54v6.51h-4.54v-6.51ZM333.15,325.48h31.78v4.34h-31.78v-4.34ZM369.47,325.48h31.78v4.34h-31.78v-4.34Z" data-original="#000000"/>
+  </g>
+</svg>

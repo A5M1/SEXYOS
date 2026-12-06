@@ -1,0 +1,20 @@
+[package]
+name = "ppmgg"
+version = "0.1.0"
+edition = "2021"
+rust-version = "1.95"
+description = "Universal QEMU monitor driver with a live egui preview"
+license = "abngslv2"
+
+[dependencies]
+eframe = { version = "0.38", default-features = false, features = ["default_fonts", "glow", "wayland", "x11"] }
+image = { version = "0.25", default-features = false, features = ["pnm", "png", "jpeg", "ico"] }
+serde_json = "1"
+
+[build-dependencies]
+winresource = "0.1"
+
+[profile.release]
+opt-level = 3
+lto = true
+strip = true

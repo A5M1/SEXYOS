@@ -1,0 +1,10 @@
+| Command | Description | Options |
+|---------|-------------|---------|
+| `build` | Compile OS, disk images, ISO | `--clean` — remove build/ first<br>`--arch {x86_64\|arm64\|all}` (default `x86_64`) — target architecture (arm64 is build-only)<br>`--boot {uefi\|bios\|all}` (default `uefi`) — boot path to build |
+| `run` | Build and boot QEMU (foreground/hidden) | `--gui` — show QEMU GTK window<br>`--iso` — boot `sexyos.iso` instead of disk image<br>`--vvfat` — boot ESP directory via vvfat<br>`--timeout-seconds N` (default 0) — stop QEMU after N seconds<br>`--monitor-port N` (default 0) — expose QEMU monitor on TCP port<br>`--no-build` — skip build step<br>`--serial-tcp PORT` (default 0) — expose COM1 on `127.0.0.1:PORT` (0 = log file only)<br>`--open-console` — open serial console in new window (implies `--serial-tcp`) |
+| `start` | Build and start QEMU in background | `--iso` — boot `sexyos.iso` instead of disk image<br>`--wait` — wait for QEMU to exit<br>`--memory-mb N` (default 512) — guest memory in MiB<br>`--no-build` — skip build step<br>`--serial-tcp PORT` (default 0) — expose COM1 on `127.0.0.1:PORT` (0 = log file only)<br>`--open-console` — open serial console in new window (implies `--serial-tcp`) |
+| `stop` | Stop any running SexyOS QEMU instance | `--quiet` — suppress status output |
+| `test` | Boot OS and run serial-console checks | `--boot-timeout-seconds N` (default 60) — wait this long for shell<br>`--monitor-port N` (default 45457) — TCP port for QEMU monitor<br>`--build` — build first, even if `sexyos.img` exists |
+| `console` | Attach live serial console to VM exposing COM1 on TCP | `--port N` (default 7000) — TCP port COM1 is served on<br>`--mode {auto\|client\|server}` (default `client`) — client connects to QEMU; server listens<br>`--log FILE` — also write stream to this file<br>`--no-input` — output only<br>`--scrollback LINES` (default 30000) — console scrollback size (0 = terminal default) |
+
+Environment overrides: `MSYS2_ROOT`, `CLANG`, `LLD_LINK`, `LD_LLD`, `MFORMAT`, `MCOPY`, `MMD`, `SFDISK`, `XORRISO`, `QEMU`, `OVMF_CODE`, `OVMF_VARS`, `FW_DIR`, `QEMU_ACCEL`.

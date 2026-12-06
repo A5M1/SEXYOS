@@ -1,0 +1,33 @@
+{
+  "include": ["src", "scripts"],
+  "exclude": ["third_party", "build", ".kilo"],
+  "suffixes": [".c", ".h", ".asm", ".S", ".py"],
+  "purpose": {
+    "src/kernel/os.c": "kernel entry, boot services, scheduler and shell",
+    "src/kernel/tests.c": "kernel self-tests and boot probes",
+    "src/kernel/gdt.c": "GDT, TSS and user selectors",
+    "src/kernel/paging.c": "user address spaces and page tables",
+    "src/kernel/process.c": "process objects and ring-3 ELF loading",
+    "src/kernel/syscall.c": "native syscall dispatcher",
+    "src/kernel/handle.c": "handle/object table",
+    "src/kernel/intr.c": "IDT and interrupt dispatch",
+    "src/kernel/uefi/kplatform_uefi.c": "UEFI backend for the kernel platform interface",
+    "src/libc/format.c": "printf-family formatting",
+    "src/libc/string.c": "POSIX string functions",
+    "src/libc/stdlib.c": "POSIX allocation and conversion functions",
+    "src/libc/stdio.c": "POSIX stdio over file descriptors",
+    "src/libc/unistd.c": "POSIX unistd syscall wrappers",
+    "src/libc/time.c": "POSIX time calls",
+    "src/libc/errno.c": "errno and strerror",
+    "src/libc/dirent.c": "POSIX directory surface",
+    "src/include/kplatform.h": "kernel platform interface",
+    "src/include/platform.h": "native BIOS platform services",
+    "src/boot/bios/mbr.asm": "legacy BIOS master boot record",
+    "src/boot/bios/stage2.asm": "BIOS stage2 loader and long-mode transition",
+    "src/boot/bios/bios_kernel_entry.asm": "64-bit BIOS kernel entry and serial output",
+    "src/boot/bios/bios_kernel.c": "native BIOS kernel entry and shell",
+    "src/boot/bios/bios_platform.c": "native BIOS platform backend",
+    "src/boot/bios/bios_fat.c": "read-only FAT12/16/32 reader with VFAT long names",
+    "src/boot/bios/kplatform_bios.c": "BIOS backend for the kernel platform interface"
+  }
+}

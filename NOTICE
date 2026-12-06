@@ -1,0 +1,23 @@
+SexyOS third-party notices
+==========================
+
+Linux UAPI reference files
+--------------------------
+
+Files in `third_party/linux-uapi/` come from the Linux kernel:
+
+  <https://github.com/torvalds/linux>
+
+  arch/x86/entry/syscalls/syscall_64.tbl        GPL-2.0
+  include/uapi/asm-generic/errno-base.h         GPL-2.0 WITH Linux-syscall-note
+  include/uapi/asm-generic/errno.h              GPL-2.0 WITH Linux-syscall-note
+
+They are used only as ABI reference material. SexyOS does not include or link
+Linux kernel implementation code. The Linux-syscall-note permits use of the
+UAPI syscall/ABI definitions by non-GPL software.
+
+Compilers and tools
+-------------------
+
+clang/LLVM, lld, QEMU, EDK2/OVMF, mtools, xorriso, and sfdisk are separate
+programs invoked at build/boot time and are not part of the SexyOS source.
