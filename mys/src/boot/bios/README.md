@@ -1,3 +1,6 @@
+
+todo: clanker porting, no way in hell am i gonna redo the hell that was figuring out uefi for legacy bios implementation. the only part i wrote here is the assembly and some of the kernel. if you hate im using an llm here, go fuck yourself. 
+
 # Legacy BIOS / MBR boot chain (native, no UEFI)
 
 Native BIOS boot path for SexyOS. There is **no UEFI service emulation** here.
