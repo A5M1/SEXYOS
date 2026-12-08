@@ -2,12 +2,12 @@
  * @file src/libc/stdio.c
  * @brief POSIX stdio over file descriptors
  */
-#include <stdio.h>
-#include <stdlib.h>
-#include <string.h>
-#include <unistd.h>
-#include <fcntl.h>
-#include <errno.h>
+#include "stdio.h"
+#include "stdlib.h"
+#include "string.h"
+#include "unistd.h"
+#include "fcntl.h"
+#include "errno.h"
 
 struct __sFILE {
     int fd;

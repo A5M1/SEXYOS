@@ -2,8 +2,8 @@
  * @file src/apps/mouse.c
  * @brief mouse module for SexyOS.
  */
-#include <lp/lp.h>
-#include <lp/color.h>
+#include "lp/lp.h"
+#include "lp/color.h"
 
 int main(CHAR16 *arg)
 {

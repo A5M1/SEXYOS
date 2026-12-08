@@ -170,6 +170,8 @@ void interrupt_dispatch(InterruptFrame *f)
     serial_hex(f->ErrorCode);
     serial_write(" rip=");
     serial_hex(f->Rip);
+    serial_write(" cr2=");
+    serial_hex(cpu_read_cr2());
     serial_write("\n");
 
     out16(L" error=");

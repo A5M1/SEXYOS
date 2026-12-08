@@ -2,9 +2,9 @@
  * @file src/libc/time.c
  * @brief POSIX time calls
  */
-#include <time.h>
-#include <errno.h>
-#include <syscall.h>
+#include "time.h"
+#include "errno.h"
+#include "syscall.h"
 #include "lp/usyscall.h"
 
 int gettimeofday(struct timeval *tv, void *tz)

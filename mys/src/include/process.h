@@ -28,6 +28,8 @@ typedef struct Process {
     int    is_task;
     UINT64 cr3;
     UINT64 entry;
+    UINT64 image_base;
+    UINT64 ustack_base;
     UINT64 ustack_top;
     UINT64 kstack_top;
     UINT64 mmap_next;
@@ -56,6 +58,7 @@ LP_API int      process_fd_set(Process *p, int fd, HANDLE h);
 LP_API void     process_fd_clear(Process *p, int fd);
 
 LP_API int      process_run_elf(const CHAR16 *path);
+LP_API int      process_elf_supported(const void *data, UINTN size);
 
 LP_API int      process_spawn_task(const CHAR16 *path);
 

@@ -2,7 +2,7 @@
  * @file src/apps/sexyfetch.c
  * @brief sexyfetch module for SexyOS.
  */
-#include <lp/lp.h>
+#include "lp/lp.h"
 
 static const char gLogo[] =
 "................................................................................\n"

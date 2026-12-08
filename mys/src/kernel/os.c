@@ -1565,16 +1565,15 @@ void kernel_shell(int bios)
 
         if (((UINT8*)fdata)[0] == 0x7f && ((UINT8*)fdata)[1] == 'E' &&
             ((UINT8*)fdata)[2] == 'L' && ((UINT8*)fdata)[3] == 'F') {
-            if (bios) {
-                ensure_app_dlls();
-                load_elf_exec(fdata, fsize, arg);
-                efi_free(fdata);
-                continue;
-            }
-            if (linux_is_elf(fdata, fsize)) {
+            if (!bios && linux_is_elf(fdata, fsize)) {
                 if (linux_is_exec(fdata, fsize)) linux_run(fpath);
                 else linux_load_library(fpath);
                 efi_free(fdata);
+                continue;
+            }
+            if (process_elf_supported(fdata, fsize)) {
+                efi_free(fdata);
+                process_run_elf(fpath);
                 continue;
             }
             ensure_app_dlls();

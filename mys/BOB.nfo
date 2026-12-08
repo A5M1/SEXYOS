@@ -1,7 +1,7 @@
 bob
 [general]
 name = mys
-version = 0.1.20
+version = 0.1.23
 description = SexyOS native build
 build_dir = $(OBJ_DIR)
 source_dir = .
@@ -136,4 +136,4 @@ description = ARM64 build
 members = arm64
 
 [phony]
-targets = stage uefi-image iso bios-fat bios-img qemu qemu-iso
+targets = stage uefi-image iso bios-fat bios-img qemu qemu-iso console

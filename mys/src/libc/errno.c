@@ -2,7 +2,7 @@
  * @file src/libc/errno.c
  * @brief errno and strerror
  */
-#include <errno.h>
+#include "errno.h"
 
 int errno;
 

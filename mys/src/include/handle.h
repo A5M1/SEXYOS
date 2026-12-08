@@ -13,6 +13,7 @@
 #define OBJ_SURFACE  3
 #define OBJ_WINDOW   4
 #define OBJ_EVENT    5
+#define OBJ_DIR      6
 
 #define HANDLE_MAX   64
 

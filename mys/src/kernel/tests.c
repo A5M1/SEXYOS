@@ -67,6 +67,9 @@ void kernel_selftest_ring3(void)
     rc = process_run_elf(L"\\bin\\posixtest.sexe");
     log_hex("[ring3] posix rc=", (UINT64)(INT64)rc);
 
+    rc = process_run_elf(L"\\bin\\ls.sexe");
+    log_hex("[ring3] ls rc=", (UINT64)(INT64)rc);
+
     rc = process_run_elf(L"\\bin\\ring3fault.sexe");
     log_hex("[ring3] fault rc=", (UINT64)(INT64)rc);
 

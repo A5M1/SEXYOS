@@ -2,9 +2,9 @@
  * @file src/apps/pong.c
  * @brief pong module for SexyOS.
  */
-#include <lp/lp.h>
-#include <lp/hal.h>
-#include <lp/color.h>
+#include "lp/lp.h"
+#include "lp/hal.h"
+#include "lp/color.h"
 
 #define SCREEN_W 640
 #define SCREEN_H 480

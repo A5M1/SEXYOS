@@ -701,10 +701,10 @@ def build_user_apps(clang: str, ld_lld: str, dest: Path) -> list[Path]:
         link_so(ld_lld, output, [*(asm_elf[a] for a in asm_names), *objs])
         built.append(output)
 
-    link_shared("libc", LIBC_SOURCES, ["mem", "usyscall"])
-    link_shared("os", OS_SOURCES, ["serial"])
-    link_shared("hid", HID_SOURCES, ["cpu", "serial"])
-    link_shared("3dfx", GFX_SOURCES, ["gfx"])
+    link_shared("libc", LIBC_SOURCES, ["mem_sysv", "usyscall"])
+    link_shared("os", OS_SOURCES, [])
+    link_shared("hid", HID_SOURCES, ["port_sysv"])
+    link_shared("3dfx", GFX_SOURCES, ["gfx_sysv"])
     link_shared("ui", UI_SOURCES, [])
     return built
 

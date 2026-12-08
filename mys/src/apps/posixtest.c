@@ -2,11 +2,11 @@
  * @file src/apps/posixtest.c
  * @brief posixtest module for SexyOS.
  */
-#include <stdio.h>
-#include <stdlib.h>
-#include <string.h>
-#include <unistd.h>
-#include <fcntl.h>
+#include "stdio.h"
+#include "stdlib.h"
+#include "string.h"
+#include "unistd.h"
+#include "fcntl.h"
 
 static int cmp_int(const void *a, const void *b)
 {

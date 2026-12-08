@@ -40,6 +40,12 @@ typedef INT64  NTSTATUS;
 #define SYS_NT_HANDLE_CLOSE  (SYS_NT_BASE + 1)
 #define SYS_NT_OBJECT_WAIT   (SYS_NT_BASE + 2)
 #define SYS_NT_SPAWN         (SYS_NT_BASE + 3)
+#define SYS_NT_OPENDIR       (SYS_NT_BASE + 4)
+#define SYS_NT_READDIR       (SYS_NT_BASE + 5)
+#define SYS_NT_CLOSEDIR      (SYS_NT_BASE + 6)
+#define SYS_NT_SYSINFO       (SYS_NT_BASE + 7)
+#define SYS_NT_READ_KEY      (SYS_NT_BASE + 8)
+#define SYS_NT_RANDOM        (SYS_NT_BASE + 9)
 
 typedef struct {
     UINT64 nr;

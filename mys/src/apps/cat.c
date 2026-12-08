@@ -2,7 +2,7 @@
  * @file src/apps/cat.c
  * @brief cat module for SexyOS.
  */
-#include <lp/lp.h>
+#include "lp/lp.h"
 
 LP_API int main(CHAR16 *arg)
 {

@@ -5,7 +5,7 @@
 #ifndef SEXYOS_TIME_H
 #define SEXYOS_TIME_H
 
-#include <sys/types.h>
+#include "sys/types.h"
 
 struct timespec {
     time_t tv_sec;

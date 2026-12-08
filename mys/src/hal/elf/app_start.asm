@@ -12,6 +12,9 @@ _start:
         sub     rsp, 40
         call    main
         add     rsp, 40
+        mov     edi, eax
+        mov     eax, 60
+        int     0x80
         ret
 
         .data

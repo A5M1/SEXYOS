@@ -6,7 +6,7 @@
 #define LP_STDIO_H
 
 #include "lp/types.h"
-#include <sys/types.h>
+#include "sys/types.h"
 
 int vsnprintf(char *buf, size_t size, const char *fmt, __builtin_va_list ap);
 int snprintf(char *buf, size_t size, const char *fmt, ...);

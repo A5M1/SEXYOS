@@ -2,7 +2,7 @@
  * @file src/apps/rand.c
  * @brief rand module for SexyOS.
  */
-#include <lp/lp.h>
+#include "lp/lp.h"
 
 int main(CHAR16 *arg)
 {

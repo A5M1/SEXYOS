@@ -2,11 +2,11 @@
  * @file src/libc/stdlib.c
  * @brief POSIX allocation and conversion functions
  */
-#include <stdlib.h>
-#include <string.h>
-#include <errno.h>
-#include <sys/mman.h>
-#include <syscall.h>
+#include "stdlib.h"
+#include "string.h"
+#include "errno.h"
+#include "sys/mman.h"
+#include "syscall.h"
 #include "lp/usyscall.h"
 
 typedef struct {

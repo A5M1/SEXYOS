@@ -2,7 +2,7 @@
  * @file src/apps/hexdump.c
  * @brief hexdump module for SexyOS.
  */
-#include <lp/lp.h>
+#include "lp/lp.h"
 
 LP_API int main(CHAR16 *arg)
 {

@@ -5,7 +5,7 @@
 #ifndef SEXYOS_STDLIB_H
 #define SEXYOS_STDLIB_H
 
-#include <sys/types.h>
+#include "sys/types.h"
 
 void  *malloc(size_t size);
 void  *calloc(size_t nmemb, size_t size);

@@ -145,3 +145,142 @@ strcat16:
         cbnz    w3, 2b
         mov     x0, x2
         ret
+
+        .globl  strlen
+        .type   strlen, %function
+strlen:
+        mov     x1, x0
+1:      ldrb    w2, [x1], #1
+        cbnz    w2, 1b
+        sub     x0, x1, x0
+        sub     x0, x0, #1
+        ret
+
+        .globl  strnlen
+        .type   strnlen, %function
+strnlen:
+        mov     x2, x0
+        mov     x3, #0
+1:      cmp     x3, x1
+        b.hs    2f
+        ldrb    w4, [x2, x3]
+        cbz     w4, 2f
+        add     x3, x3, #1
+        b       1b
+2:      mov     x0, x3
+        ret
+
+        .globl  strcmp
+        .type   strcmp, %function
+strcmp:
+1:      ldrb    w2, [x0], #1
+        ldrb    w3, [x1], #1
+        cmp     w2, w3
+        b.ne    2f
+        cbz     w2, 3f
+        b       1b
+2:      sub     w0, w2, w3
+        ret
+3:      mov     w0, #0
+        ret
+
+        .globl  strncmp
+        .type   strncmp, %function
+strncmp:
+1:      cbz     x2, 3f
+        ldrb    w3, [x0], #1
+        ldrb    w4, [x1], #1
+        cmp     w3, w4
+        b.ne    2f
+        cbz     w3, 3f
+        sub     x2, x2, #1
+        b       1b
+2:      sub     w0, w3, w4
+        ret
+3:      mov     w0, #0
+        ret
+
+        .globl  strcpy
+        .type   strcpy, %function
+strcpy:
+        mov     x2, x0
+1:      ldrb    w3, [x1], #1
+        strb    w3, [x0], #1
+        cbnz    w3, 1b
+        mov     x0, x2
+        ret
+
+        .globl  strncpy
+        .type   strncpy, %function
+strncpy:
+        mov     x3, x0
+1:      cbz     x2, 3f
+        ldrb    w4, [x1], #1
+        cbz     w4, 2f
+        strb    w4, [x0], #1
+        sub     x2, x2, #1
+        b       1b
+2:      strb    wzr, [x0], #1
+        sub     x2, x2, #1
+        b       1b
+3:      mov     x0, x3
+        ret
+
+        .globl  strcat
+        .type   strcat, %function
+strcat:
+        mov     x2, x0
+1:      ldrb    w3, [x0], #1
+        cbnz    w3, 1b
+        sub     x0, x0, #1
+2:      ldrb    w3, [x1], #1
+        strb    w3, [x0], #1
+        cbnz    w3, 2b
+        mov     x0, x2
+        ret
+
+        .globl  strncat
+        .type   strncat, %function
+strncat:
+        mov     x4, x0
+1:      ldrb    w3, [x0], #1
+        cbnz    w3, 1b
+        sub     x0, x0, #1
+2:      cbz     x2, 3f
+        ldrb    w3, [x1], #1
+        cbz     w3, 3f
+        strb    w3, [x0], #1
+        sub     x2, x2, #1
+        b       2b
+3:      strb    wzr, [x0]
+        mov     x0, x4
+        ret
+
+        .globl  strchr
+        .type   strchr, %function
+strchr:
+        and     w1, w1, #0xff
+1:      ldrb    w2, [x0]
+        cmp     w2, w1
+        b.eq    2f
+        cbz     w2, 3f
+        add     x0, x0, #1
+        b       1b
+2:      ret
+3:      mov     x0, #0
+        ret
+
+        .globl  strrchr
+        .type   strrchr, %function
+strrchr:
+        and     w1, w1, #0xff
+        mov     x3, #0
+1:      ldrb    w2, [x0]
+        cmp     w2, w1
+        b.ne    2f
+        mov     x3, x0
+2:      cbz     w2, 3f
+        add     x0, x0, #1
+        b       1b
+3:      mov     x0, x3
+        ret

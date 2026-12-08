@@ -8,12 +8,41 @@
 #include "process.h"
 #include "kernel_api.h"
 #include "lp/hal.h"
+#include "lp/sysinfo.h"
 
 extern void kernel_yield(void);
 extern LP_API void ring3_leave(UINT64 code);
 extern LP_API void process_set_exit(int code);
 
 static int gSawRing3;
+static HANDLE gKernelFds[PROC_MAX_FDS];
+
+static HandleTable *active_handles(Process *p)
+{
+    return p ? &p->handles : handle_kernel_table();
+}
+
+static HANDLE active_fd_get(Process *p, int fd)
+{
+    if (fd < 0 || fd >= PROC_MAX_FDS) return HANDLE_INVALID;
+    if (p) return process_fd_get(p, fd);
+    return gKernelFds[fd];
+}
+
+static int active_fd_set(Process *p, int fd, HANDLE h)
+{
+    if (fd < 0 || fd >= PROC_MAX_FDS) return -1;
+    if (p) return process_fd_set(p, fd, h);
+    gKernelFds[fd] = h;
+    return 0;
+}
+
+static void active_fd_clear(Process *p, int fd)
+{
+    if (fd < 0 || fd >= PROC_MAX_FDS) return;
+    if (p) process_fd_clear(p, fd);
+    else gKernelFds[fd] = HANDLE_INVALID;
+}
 
 static int user_range_ok(const void *p, UINTN n, int write)
 {
@@ -64,9 +93,27 @@ static int copy_user_path(const char *usrc, char *dst, UINTN cap)
     return -1;
 }
 
+static int copy_user_path16(const CHAR16 *usrc, CHAR16 *dst, UINTN cap)
+{
+    UINTN i;
+
+    if (!usrc || !cap) return -1;
+    for (i = 0; i + 1 < cap; ++i) {
+        if (copyin(&dst[i], usrc + i, sizeof(CHAR16)) != 0) return -1;
+        if (!dst[i]) return 0;
+    }
+    dst[cap - 1] = 0;
+    return -1;
+}
+
 static void close_file_object(void *obj)
 {
     kapi_close_file(obj);
+}
+
+static void close_dir_object(void *obj)
+{
+    kapi_close_dir(obj);
 }
 
 static UINT64 sys_write(int fd, const char *buf, UINTN n)
@@ -94,6 +141,7 @@ static UINT64 sys_write(int fd, const char *buf, UINTN n)
 static UINT64 sys_open(UINT64 path_ptr, int flags)
 {
     Process *p = process_current();
+    HandleTable *t = active_handles(p);
     char path8[260];
     CHAR16 path16[260];
     void *file;
@@ -101,7 +149,6 @@ static UINT64 sys_open(UINT64 path_ptr, int flags)
     int fd;
     UINTN i;
 
-    if (!p) return (UINT64)(INT64)(-SYS_EINVAL);
     if ((flags & 3) != 0) return (UINT64)(INT64)(-SYS_EINVAL);
     if (copy_user_path((const char*)(UINTN)path_ptr, path8, sizeof(path8)) != 0)
         return (UINT64)(INT64)(-SYS_EFAULT);
@@ -111,33 +158,33 @@ static UINT64 sys_open(UINT64 path_ptr, int flags)
 
     file = kapi_open_file(path16, 0);
     if (!file) return (UINT64)(INT64)(-SYS_ENOENT);
-    h = handle_alloc(&p->handles, OBJ_FILE, file, close_file_object);
+    h = handle_alloc(t, OBJ_FILE, file, close_file_object);
     if (h == HANDLE_INVALID) {
         kapi_close_file(file);
         return (UINT64)(INT64)(-SYS_ENOMEM);
     }
     for (fd = 3; fd < PROC_MAX_FDS; ++fd) {
-        if (process_fd_get(p, fd) == HANDLE_INVALID) {
-            process_fd_set(p, fd, h);
+        if (active_fd_get(p, fd) == HANDLE_INVALID) {
+            active_fd_set(p, fd, h);
             return (UINT64)fd;
         }
     }
-    handle_close(&p->handles, h);
+    handle_close(t, h);
     return (UINT64)(INT64)(-SYS_ENOMEM);
 }
 
 static UINT64 sys_read(int fd, void *buf, UINTN n)
 {
     Process *p = process_current();
+    HandleTable *t = active_handles(p);
     HANDLE h;
     void *obj;
     UINT8 tmp[256];
     UINTN k, got;
 
-    if (!p) return (UINT64)(INT64)(-SYS_EINVAL);
     if (fd < 3 || fd >= PROC_MAX_FDS) return (UINT64)(INT64)(-SYS_EBADF);
-    h = process_fd_get(p, fd);
-    obj = handle_get(&p->handles, h, OBJ_FILE);
+    h = active_fd_get(p, fd);
+    obj = handle_get(t, h, OBJ_FILE);
     if (!obj) return (UINT64)(INT64)(-SYS_EBADF);
     if (!n) return 0;
     if (!user_range_ok(buf, n, 1)) return (UINT64)(INT64)(-SYS_EFAULT);
@@ -152,29 +199,29 @@ static UINT64 sys_read(int fd, void *buf, UINTN n)
 static UINT64 sys_close(int fd)
 {
     Process *p = process_current();
+    HandleTable *t = active_handles(p);
     HANDLE h;
     int rc;
 
-    if (!p) return (UINT64)(INT64)(-SYS_EINVAL);
     if (fd < 3 || fd >= PROC_MAX_FDS) return (UINT64)(INT64)(-SYS_EBADF);
-    h = process_fd_get(p, fd);
+    h = active_fd_get(p, fd);
     if (h == HANDLE_INVALID) return (UINT64)(INT64)(-SYS_EBADF);
-    process_fd_clear(p, fd);
-    rc = handle_close(&p->handles, h);
+    active_fd_clear(p, fd);
+    rc = handle_close(t, h);
     return rc < 0 ? (UINT64)(INT64)rc : 0;
 }
 
 static UINT64 sys_lseek(int fd, INT64 offset, int whence)
 {
     Process *p = process_current();
+    HandleTable *t = active_handles(p);
     HANDLE h;
     void *obj;
     UINT64 size, pos;
 
-    if (!p) return (UINT64)(INT64)(-SYS_EINVAL);
     if (fd < 3 || fd >= PROC_MAX_FDS) return (UINT64)(INT64)(-SYS_EBADF);
-    h = process_fd_get(p, fd);
-    obj = handle_get(&p->handles, h, OBJ_FILE);
+    h = active_fd_get(p, fd);
+    obj = handle_get(t, h, OBJ_FILE);
     if (!obj) return (UINT64)(INT64)(-SYS_EBADF);
     size = kapi_get_file_size(obj);
     if (whence == 0) {
@@ -197,6 +244,54 @@ static UINT64 sys_lseek(int fd, INT64 offset, int whence)
     return pos;
 }
 
+static UINT64 sys_opendir(const CHAR16 *path)
+{
+    Process *p = process_current();
+    HandleTable *t = active_handles(p);
+    CHAR16 kpath[260];
+    void *dir;
+    HANDLE h;
+
+    if (copy_user_path16(path, kpath, 260) != 0)
+        return (UINT64)(INT64)(-SYS_EFAULT);
+    dir = kapi_open_dir(kpath);
+    if (!dir) return (UINT64)(INT64)(-SYS_ENOENT);
+    h = handle_alloc(t, OBJ_DIR, dir, close_dir_object);
+    if (h == HANDLE_INVALID) {
+        kapi_close_dir(dir);
+        return (UINT64)(INT64)(-SYS_ENOMEM);
+    }
+    return h;
+}
+
+static UINT64 sys_readdir(HANDLE h, CHAR16 *name, UINTN maxlen)
+{
+    Process *p = process_current();
+    HandleTable *t = active_handles(p);
+    void *dir;
+    CHAR16 tmp[260];
+    UINTN cap, len;
+
+    if (!name || !maxlen) return (UINT64)(INT64)(-SYS_EINVAL);
+    dir = handle_get(t, h, OBJ_DIR);
+    if (!dir) return (UINT64)(INT64)(-SYS_EBADF);
+    cap = maxlen;
+    if (cap > sizeof(tmp) / sizeof(tmp[0])) cap = sizeof(tmp) / sizeof(tmp[0]);
+    if (kapi_read_dir(dir, tmp, cap) == 0) return 0;
+    for (len = 0; tmp[len] && len + 1 < cap; ++len) { }
+    if (copyout(name, tmp, (len + 1) * sizeof(CHAR16)) != 0)
+        return (UINT64)(INT64)(-SYS_EFAULT);
+    return 1;
+}
+
+static UINT64 sys_closedir(HANDLE h)
+{
+    Process *p = process_current();
+    HandleTable *t = active_handles(p);
+    int rc = handle_close(t, h);
+    return rc < 0 ? (UINT64)(INT64)rc : 0;
+}
+
 static int region_overlaps(Process *p, UINT64 addr, UINTN pages)
 {
     UINT64 end = addr + (UINT64)pages * 0x1000;
@@ -217,8 +312,13 @@ static UINT64 sys_mmap(UINT64 addr, UINTN len, int prot, int flags)
     int explicit_addr = addr != 0;
 
     (void)prot; (void)flags;
-    if (!p || !p->cr3) return (UINT64)(INT64)(-SYS_ENOMEM);
     if (!len) return (UINT64)(INT64)(-SYS_EINVAL);
+    if (!p || !p->cr3) {
+        UINTN ring0_pages = (len + USER_PAGE_SIZE - 1) >> 12;
+        void *ring0_mem = kapi_alloc_pages(ring0_pages, 0);
+        return ring0_mem ? (UINT64)(UINTN)ring0_mem
+                         : (UINT64)(INT64)(-SYS_ENOMEM);
+    }
     if (len > USER_TOP - USER_BASE) return (UINT64)(INT64)(-SYS_EINVAL);
     len = (len + 0xFFF) & ~0xFFFULL;
     if (!addr) addr = p->mmap_next;
@@ -243,7 +343,7 @@ static UINT64 sys_munmap(UINT64 addr, UINTN len)
     Process *p = process_current();
     UINTN pages;
 
-    if (!p || !p->cr3) return (UINT64)(INT64)(-SYS_EINVAL);
+    if (!p || !p->cr3) return 0;
     if (!len) return 0;
     pages = (len + 0xFFF) >> 12;
     if (process_unmap_region(p, addr, pages) != 0)
@@ -261,15 +361,120 @@ static UINT64 sys_gettimeofday(UINT64 tvptr)
     return 0;
 }
 
+static UINT64 sys_spawn(const CHAR16 *upath, const CHAR16 *uarg)
+{
+    CHAR16 path[260];
+    CHAR16 arg[260];
+    (void)uarg;
+    if (copy_user_path16(upath, path, 260) != 0)
+        return (UINT64)(INT64)(-SYS_EFAULT);
+    arg[0] = 0;
+    if (process_current()) {
+        int id = process_spawn_task(path);
+        if (id >= 0) return (UINT64)(INT64)id;
+    }
+    return (UINT64)(INT64)kernel_spawn_task(path);
+}
+
+static void copy8(char *dst, UINTN cap, const char *src)
+{
+    UINTN i = 0;
+    if (!cap) return;
+    while (src && src[i] && i + 1 < cap) { dst[i] = src[i]; ++i; }
+    dst[i] = 0;
+}
+
+static void sysinfo_fill(LPSysInfo *out)
+{
+    LPFramebuffer fb;
+    UINT32 a, b, c, d, maxext;
+    char vendor[13];
+    char brand[49];
+    int i;
+    UINT64 uptime;
+
+    memset(out, 0, sizeof(*out));
+    copy8(out->os_name, sizeof(out->os_name), "SexyOS");
+    copy8(out->os_version, sizeof(out->os_version), "0.1");
+    copy8(out->arch, sizeof(out->arch), "x86_64");
+
+    cpu_cpuid(0, 0, &a, &b, &c, &d);
+    *(UINT32*)&vendor[0] = b;
+    *(UINT32*)&vendor[4] = d;
+    *(UINT32*)&vendor[8] = c;
+    vendor[12] = 0;
+    copy8(out->cpu_vendor, sizeof(out->cpu_vendor), vendor);
+
+    brand[0] = 0;
+    cpu_cpuid(0x80000000u, 0, &maxext, &b, &c, &d);
+    if (maxext >= 0x80000004u) {
+        for (i = 0; i < 3; ++i) {
+            cpu_cpuid(0x80000002u + (UINT32)i, 0, &a, &b, &c, &d);
+            *(UINT32*)&brand[i * 16 + 0] = a;
+            *(UINT32*)&brand[i * 16 + 4] = b;
+            *(UINT32*)&brand[i * 16 + 8] = c;
+            *(UINT32*)&brand[i * 16 + 12] = d;
+        }
+        brand[48] = 0;
+    }
+    copy8(out->cpu_brand, sizeof(out->cpu_brand), brand);
+
+    cpu_cpuid(1, 0, &a, &b, &c, &d);
+    out->cpu_cores = (b >> 16) & 0xFFu;
+    if (!out->cpu_cores) out->cpu_cores = 1;
+    out->memory_bytes = kapi_memory_bytes();
+    uptime = kapi_uptime_seconds();
+    out->uptime_seconds = uptime;
+    out->boot_epoch = kapi_epoch() - uptime;
+    if (kapi_framebuffer_info(&fb) == 0) {
+        out->screen_width = fb.Width;
+        out->screen_height = fb.Height;
+    }
+}
+
+static UINT64 sys_sysinfo(UINT64 ptr)
+{
+    LPSysInfo info;
+    sysinfo_fill(&info);
+    if (copyout((void*)(UINTN)ptr, &info, sizeof(info)) != 0)
+        return (UINT64)(INT64)(-SYS_EFAULT);
+    return 0;
+}
+
+static UINT64 sys_read_key(UINT64 uptr, UINT64 sptr)
+{
+    CHAR16 unicode = 0;
+    UINT16 scancode = 0;
+    if (kapi_read_key(&unicode, &scancode) != 0) return (UINT64)(INT64)(-1);
+    if (uptr && copyout((void*)(UINTN)uptr, &unicode, sizeof(unicode)) != 0)
+        return (UINT64)(INT64)(-SYS_EFAULT);
+    if (sptr && copyout((void*)(UINTN)sptr, &scancode, sizeof(scancode)) != 0)
+        return (UINT64)(INT64)(-SYS_EFAULT);
+    return 0;
+}
+
+static UINT64 sys_random(UINT64 ptr, UINTN len)
+{
+    if (!len) return 0;
+    if (!user_range_ok((const void*)(UINTN)ptr, len, 1))
+        return (UINT64)(INT64)(-SYS_EFAULT);
+    kapi_random((void*)(UINTN)ptr, len);
+    return len;
+}
+
 void syscall_init(void)
 {
+    int i;
     handle_table_init(handle_kernel_table());
+    for (i = 0; i < PROC_MAX_FDS; ++i)
+        gKernelFds[i] = HANDLE_INVALID;
     serial_write("syscall: ready\n");
 }
 
 UINT64 sys_dispatch(SyscallFrame *f)
 {
     Process *p = process_current();
+    HandleTable *t = active_handles(p);
 
     if (!f) return (UINT64)(INT64)(-SYS_EINVAL);
 
@@ -310,8 +515,21 @@ UINT64 sys_dispatch(SyscallFrame *f)
         }
         return f->a0;
     case SYS_NT_HANDLE_CLOSE:
-        if (!p) return (UINT64)(INT64)(-SYS_EBADF);
-        return (UINT64)(INT64)handle_close(&p->handles, f->a0);
+        return (UINT64)(INT64)handle_close(t, f->a0);
+    case SYS_NT_SPAWN:
+        return sys_spawn((const CHAR16*)(UINTN)f->a0, (const CHAR16*)(UINTN)f->a1);
+    case SYS_NT_OPENDIR:
+        return sys_opendir((const CHAR16*)(UINTN)f->a0);
+    case SYS_NT_READDIR:
+        return sys_readdir(f->a0, (CHAR16*)(UINTN)f->a1, (UINTN)f->a2);
+    case SYS_NT_CLOSEDIR:
+        return sys_closedir(f->a0);
+    case SYS_NT_SYSINFO:
+        return sys_sysinfo(f->a0);
+    case SYS_NT_READ_KEY:
+        return sys_read_key(f->a0, f->a1);
+    case SYS_NT_RANDOM:
+        return sys_random(f->a0, (UINTN)f->a1);
     default:
         return (UINT64)(INT64)(-SYS_ENOSYS);
     }

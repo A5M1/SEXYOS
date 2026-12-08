@@ -15,9 +15,40 @@
 extern int  kernel_spawn_process_task(void *p, UINT64 cr3, UINT64 rsp0);
 extern void kernel_task_exit(void);
 
+#define KERNEL_STACK_PAGES 16
+
 static Process gProcs[PROC_MAX];
 static int     gNextPid = 1;
 static Process *gCurrent;
+
+static UINT64 random_u64(void)
+{
+    UINT64 value = 0;
+    kapi_random(&value, sizeof(value));
+    return value;
+}
+
+static UINT64 aslr_base(UINT64 min, UINT64 limit, UINT64 size, UINT64 align)
+{
+    UINT64 slots;
+    UINT64 span;
+    if (limit <= min + size) return min;
+    span = limit - min - size;
+    slots = span / align + 1;
+    return min + (random_u64() % slots) * align;
+}
+
+static void serial_hex64(UINT64 value)
+{
+    char buf[19];
+    int i;
+    buf[0] = '0';
+    buf[1] = 'x';
+    for (i = 0; i < 16; ++i)
+        buf[2 + i] = "0123456789abcdef"[(value >> ((15 - i) * 4)) & 0xF];
+    buf[18] = 0;
+    serial_write(buf);
+}
 
 void process_init(void)
 {
@@ -61,13 +92,15 @@ Process *process_create(void)
 
     memset(p, 0, sizeof(*p));
     p->pid = gNextPid++;
-    p->mmap_next = USER_BASE + 0x10000000ULL;
+    p->mmap_next = aslr_base(USER_MMAP_MIN, USER_MMAP_LIMIT,
+                             USER_MMAP_ALIGN, USER_MMAP_ALIGN);
     p->cr3 = paging_create_user();
     if (!p->cr3) return 0;
     handle_table_init(&p->handles);
-    p->kstack = kapi_alloc_pages(16, 0);
+    p->kstack = kapi_alloc_pages(KERNEL_STACK_PAGES, 0);
     if (!p->kstack) { paging_destroy_user(p->cr3); p->cr3 = 0; return 0; }
-    p->kstack_top = (UINT64)(UINTN)p->kstack + 16 * 0x1000 - 16;
+    p->kstack_top = (UINT64)(UINTN)p->kstack +
+                    (UINT64)KERNEL_STACK_PAGES * USER_PAGE_SIZE - 16;
     p->state = 1;
     return p;
 }
@@ -87,7 +120,8 @@ int process_map_region(Process *p, UINT64 va, UINT64 pa, UINTN pages, int flags)
     ProcessRegion *r;
 
     if (!p || !pages || p->region_count >= PROC_MAX_REGIONS) return -1;
-    if (paging_map_user(p->cr3, va, pa, pages * 0x1000, flags) != 0)
+    if (paging_map_user(p->cr3, va, pa,
+                        (UINT64)pages * USER_PAGE_SIZE, flags) != 0)
         return -1;
     r = &p->regions[p->region_count++];
     r->va = va;
@@ -104,7 +138,7 @@ int process_unmap_region(Process *p, UINT64 va, UINTN pages)
     if (!p) return -1;
     i = region_find(p, va, pages);
     if (i < 0) return -1;
-    if (paging_unmap(p->cr3, va, pages * 0x1000) != 0)
+    if (paging_unmap(p->cr3, va, (UINT64)pages * USER_PAGE_SIZE) != 0)
         return -1;
     pmm_free_pages((void*)(UINTN)p->regions[i].pa, pages);
     for (j = i; j + 1 < p->region_count; ++j)
@@ -146,7 +180,7 @@ void process_destroy(Process *p)
     if (p->cr3) paging_destroy_user(p->cr3);
     p->cr3 = 0;
     p->state = 0;
-    if (p->kstack) { kapi_free_pages(p->kstack, 16); p->kstack = 0; }
+    if (p->kstack) { kapi_free_pages(p->kstack, KERNEL_STACK_PAGES); p->kstack = 0; }
     if (p->image) { kapi_free(p->image); p->image = 0; }
     if (gCurrent == p) gCurrent = 0;
 }
@@ -174,7 +208,7 @@ static UINT64 file_offset_for_va(const UINT8 *data, UINTN size,
 
 static int apply_relocations(const UINT8 *data, UINTN size,
                              const Elf64_Ehdr *eh, UINT8 *image, UINT64 minv,
-                             UINT64 image_size)
+                             UINT64 image_size, UINT64 load_base)
 {
     const Elf64_Phdr *ph = (const Elf64_Phdr*)(data + eh->e_phoff);
     UINT64 rela = 0, relasz = 0, off;
@@ -212,7 +246,7 @@ static int apply_relocations(const UINT8 *data, UINTN size,
         if (r[i].r_offset < minv) return -1;
         target = r[i].r_offset - minv;
         if (target + sizeof(UINT64) > image_size) return -1;
-        *(UINT64*)(image + target) = USER_BASE + (UINT64)r[i].r_addend;
+        *(UINT64*)(image + target) = load_base + (UINT64)r[i].r_addend;
     }
     return 0;
 }
@@ -237,14 +271,17 @@ static int load_image(Process *p, const UINT8 *data, UINTN size,
         if (ph[i].p_vaddr + ph[i].p_memsz > maxv) maxv = ph[i].p_vaddr + ph[i].p_memsz;
     }
     if (minv == ~0ULL) return -1;
-    minv &= ~0xFFFULL;
-    maxv = (maxv + 0xFFF) & ~0xFFFULL;
-    pages = (UINTN)((maxv - minv) / 0x1000);
+    minv &= ~(USER_PAGE_SIZE - 1);
+    maxv = (maxv + USER_PAGE_SIZE - 1) & ~(USER_PAGE_SIZE - 1);
+    pages = (UINTN)((maxv - minv) / USER_PAGE_SIZE);
     if (!pages) return -1;
 
+    p->image_base = aslr_base(USER_IMAGE_MIN, USER_IMAGE_LIMIT,
+                              (UINT64)pages * USER_PAGE_SIZE,
+                              USER_IMAGE_ALIGN);
     image = (UINT8*)kapi_alloc_pages(pages, 0);
     if (!image) return -1;
-    memset(image, 0, pages * 0x1000);
+    memset(image, 0, (UINT64)pages * USER_PAGE_SIZE);
 
     for (i = 0; i < eh->e_phnum; ++i) {
         if (ph[i].p_type != PT_LOAD || ph[i].p_filesz == 0) continue;
@@ -254,16 +291,75 @@ static int load_image(Process *p, const UINT8 *data, UINTN size,
     }
 
     if (apply_relocations(data, size, eh, image, minv,
-                          (UINT64)pages * 0x1000) != 0) {
+                          (UINT64)pages * USER_PAGE_SIZE,
+                          p->image_base) != 0) {
         kapi_free_pages(image, pages);
         return -1;
     }
-    if (process_map_region(p, USER_BASE + minv, (UINT64)(UINTN)image,
+    if (process_map_region(p, p->image_base + minv, (UINT64)(UINTN)image,
                            pages, PAGE_WRITE | PAGE_USER) != 0) {
         kapi_free_pages(image, pages);
         return -1;
     }
     return 0;
+}
+
+int process_elf_supported(const void *data, UINTN size)
+{
+    const Elf64_Ehdr *eh = (const Elf64_Ehdr*)data;
+    const Elf64_Phdr *ph;
+    UINTN i;
+
+    if (size < sizeof(Elf64_Ehdr) || eh->e_ident[0] != 0x7f ||
+        eh->e_ident[1] != 'E' || eh->e_ident[2] != 'L' ||
+        eh->e_ident[3] != 'F') return 0;
+    if (eh->e_machine != 62) return 0;
+    if (eh->e_type != 2 && eh->e_type != 3) return 0;
+    if (eh->e_ident[7] != 0x53) return 0;
+    if (eh->e_phentsize != sizeof(Elf64_Phdr)) return 0;
+    if (eh->e_phoff + (UINT64)eh->e_phnum * eh->e_phentsize > size) return 0;
+    ph = (const Elf64_Phdr*)((const UINT8*)data + eh->e_phoff);
+
+    for (i = 0; i < eh->e_phnum; ++i) {
+        if (ph[i].p_type == PT_INTERP) return 0;
+        if (ph[i].p_type != PT_DYNAMIC) continue;
+        {
+            const Elf64_Dyn *dyn =
+                (const Elf64_Dyn*)((const UINT8*)data + ph[i].p_offset);
+            UINT64 rela = 0, relasz = 0, jmprel = 0, pltrelsz = 0;
+            UINTN k, count;
+            for (k = 0; k < ph[i].p_filesz / sizeof(Elf64_Dyn); ++k) {
+                if (dyn[k].d_tag == DT_NULL) break;
+                if (dyn[k].d_tag == DT_RELA) rela = dyn[k].d_un.d_val;
+                if (dyn[k].d_tag == DT_RELASZ) relasz = dyn[k].d_un.d_val;
+                if (dyn[k].d_tag == DT_JMPREL) jmprel = dyn[k].d_un.d_val;
+                if (dyn[k].d_tag == DT_PLTRELSZ) pltrelsz = dyn[k].d_un.d_val;
+            }
+            if (rela && relasz) {
+                UINT64 off = file_offset_for_va((const UINT8*)data, size, eh, rela);
+                const Elf64_Rela *r;
+                if (off == ~0ULL) return 0;
+                r = (const Elf64_Rela*)((const UINT8*)data + off);
+                count = (UINTN)(relasz / sizeof(Elf64_Rela));
+                for (k = 0; k < count; ++k) {
+                    UINT32 type = (UINT32)(r[k].r_info & 0xFFFFFFFF);
+                    if (type != 0 && type != R_X86_64_RELATIVE) return 0;
+                }
+            }
+            if (jmprel && pltrelsz) {
+                UINT64 off = file_offset_for_va((const UINT8*)data, size, eh, jmprel);
+                const Elf64_Rela *r;
+                if (off == ~0ULL) return 0;
+                r = (const Elf64_Rela*)((const UINT8*)data + off);
+                count = (UINTN)(pltrelsz / sizeof(Elf64_Rela));
+                for (k = 0; k < count; ++k) {
+                    UINT32 type = (UINT32)(r[k].r_info & 0xFFFFFFFF);
+                    if (type != 0 && type != R_X86_64_RELATIVE) return 0;
+                }
+            }
+        }
+    }
+    return 1;
 }
 
 static Process *process_load(const CHAR16 *path)
@@ -273,7 +369,7 @@ static Process *process_load(const CHAR16 *path)
     Process *p;
     const Elf64_Ehdr *eh;
     void *stack;
-    UINT64 ustack_va = USER_BASE + 0x100000ULL;
+    UINT64 ustack_va;
 
     p = process_create();
     if (!p) { serial_write("process: create failed\n"); return 0; }
@@ -296,22 +392,34 @@ static Process *process_load(const CHAR16 *path)
         process_destroy(p); return 0;
     }
 
-    stack = kapi_alloc_pages(4, 0);
+    stack = kapi_alloc_pages(USER_STACK_PAGES, 0);
     if (!stack) {
         serial_write("process: stack alloc failed\n");
         process_destroy(p); return 0;
     }
-    memset(stack, 0, 4 * 0x1000);
+    memset(stack, 0, (UINT64)USER_STACK_PAGES * USER_PAGE_SIZE);
+    ustack_va = aslr_base(USER_STACK_MIN, USER_STACK_LIMIT,
+                          (UINT64)USER_STACK_PAGES * USER_PAGE_SIZE,
+                          USER_STACK_ALIGN);
     if (process_map_region(p, ustack_va, (UINT64)(UINTN)stack,
-                           4, PAGE_WRITE | PAGE_USER) != 0) {
+                           USER_STACK_PAGES, PAGE_WRITE | PAGE_USER) != 0) {
         serial_write("process: stack map failed\n");
-        kapi_free_pages(stack, 4);
+        kapi_free_pages(stack, USER_STACK_PAGES);
         process_destroy(p); return 0;
     }
 
-    p->entry = USER_BASE + eh->e_entry;
+    p->entry = p->image_base + eh->e_entry;
+    p->ustack_base = ustack_va;
 
-    p->ustack_top = ustack_va + 4 * 0x1000 - 8;
+    p->ustack_top = ustack_va +
+                    (UINT64)USER_STACK_PAGES * USER_PAGE_SIZE - 8;
+    serial_write("[proc] image=");
+    serial_hex64(p->image_base);
+    serial_write(" entry=");
+    serial_hex64(p->entry);
+    serial_write(" stack=");
+    serial_hex64(p->ustack_top);
+    serial_write("\n");
     p->state = 1;
     return p;
 }
@@ -333,7 +441,8 @@ int process_run_elf(const CHAR16 *path)
     kernel_cr3 = cpu_cr3_phys();
     serial_write("process: entering CPL3 ELF\n");
     paging_switch(p->cr3);
-    ring3_enter((void*)(UINTN)p->entry, (void*)(UINTN)p->ustack_top, 0);
+    ring3_enter((void*)(UINTN)p->entry, (void*)(UINTN)p->ustack_top,
+                 (void*)(UINTN)p->ustack_base);
     paging_switch(kernel_cr3);
     process_set_current(0);
 
@@ -356,7 +465,8 @@ void process_task_entry(void *arg)
     tss_set_rsp0(p->kstack_top);
 
     serial_write("process: task entering CPL3\n");
-    ring3_enter((void*)(UINTN)p->entry, (void*)(UINTN)p->ustack_top, 0);
+    ring3_enter((void*)(UINTN)p->entry, (void*)(UINTN)p->ustack_top,
+                 (void*)(UINTN)p->ustack_base);
 
     serial_write("process: task returned\n");
     p->state = 3;

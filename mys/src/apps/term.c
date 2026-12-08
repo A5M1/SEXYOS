@@ -2,9 +2,9 @@
  * @file src/apps/term.c
  * @brief term module for SexyOS.
  */
-#include <lp/lp.h>
-#include <lp/hal.h>
-#include <lp/color.h>
+#include "lp/lp.h"
+#include "lp/hal.h"
+#include "lp/color.h"
 
 #define SCR_LINES   128
 #define LINE_MAX    200

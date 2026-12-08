@@ -2,11 +2,11 @@
  * @file src/apps/desktop.c
  * @brief desktop module for SexyOS.
  */
-#include <lp/lp.h>
-#include <lp/ui.h>
-#include <lp/gfx.h>
-#include <lp/icons.h>
-#include <lp/color.h>
+#include "lp/lp.h"
+#include "lp/ui.h"
+#include "lp/gfx.h"
+#include "lp/icons.h"
+#include "lp/color.h"
 
 #define MAX_APPS 12
 

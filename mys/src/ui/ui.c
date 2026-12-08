@@ -335,10 +335,8 @@ static void handle_mouse(void)
     UINTN H = gfx_height();
     int pressed, released, i;
 
-    if (hid_read_mouse(&m) != 0) {
-        gPrevButtons = 0;
+    if (hid_read_mouse(&m) != 0)
         return;
-    }
     if (m.DeltaX || m.DeltaY) {
         gMouseX += m.DeltaX;
         gMouseY += m.DeltaY;

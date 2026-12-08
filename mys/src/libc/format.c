@@ -2,7 +2,7 @@
  * @file src/libc/format.c
  * @brief printf-family formatting
  */
-#include <stdarg.h>
+#include "stdarg.h"
 #include "lp/stdio.h"
 
 #if defined(_WIN32)

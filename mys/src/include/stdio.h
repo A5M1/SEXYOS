@@ -5,8 +5,8 @@
 #ifndef SEXYOS_STDIO_H
 #define SEXYOS_STDIO_H
 
-#include <sys/types.h>
-#include <stdarg.h>
+#include "sys/types.h"
+#include "stdarg.h"
 #include "lp/stdio.h"
 
 #define EOF (-1)

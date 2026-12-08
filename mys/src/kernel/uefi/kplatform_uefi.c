@@ -176,19 +176,57 @@ void *kplatform_load_file8(const char *path, UINTN *size)
 
 void *kplatform_open_dir(const CHAR16 *path)
 {
-    (void)path;
-    return 0;
+    EFI_LOADED_IMAGE_PROTOCOL *li = 0;
+    EFI_SIMPLE_FILE_SYSTEM_PROTOCOL *fs = 0;
+    EFI_FILE_PROTOCOL *root = 0;
+    EFI_FILE_PROTOCOL *dir = 0;
+    CHAR16 fixed[260];
+    UINTN i;
+
+    if (!gST || !gImage) return 0;
+    if (EFI_ERROR(gST->BootServices->HandleProtocol(
+            gImage, &gEfiLoadedImageProtocolGuid, (void**)&li)) || !li)
+        return 0;
+    if (EFI_ERROR(gST->BootServices->HandleProtocol(
+            li->DeviceHandle, &gEfiSimpleFileSystemProtocolGuid, (void**)&fs)))
+        fs = 0;
+    if (!fs && EFI_ERROR(gST->BootServices->LocateProtocol(
+            &gEfiSimpleFileSystemProtocolGuid, 0, (void**)&fs)))
+        return 0;
+    if (!fs || EFI_ERROR(fs->OpenVolume(fs, (void**)&root)) || !root)
+        return 0;
+    if (!path || !path[0]) return root;
+    for (i = 0; path[i] && i + 1 < sizeof(fixed) / sizeof(fixed[0]); ++i)
+        fixed[i] = (path[i] == L'/') ? L'\\' : path[i];
+    fixed[i] = 0;
+    if (fixed[0] == L'\\' && !fixed[1]) return root;
+    if (EFI_ERROR(root->Open(root, &dir, fixed, EFI_OPEN_MODE_READ, 0)))
+        dir = 0;
+    root->Close(root);
+    return dir;
 }
 
 int kplatform_read_dir(void *handle, CHAR16 *name, UINTN maxlen)
 {
-    (void)handle; (void)name; (void)maxlen;
-    return 0;
+    EFI_FILE_PROTOCOL *dir = (EFI_FILE_PROTOCOL*)handle;
+    UINT8 info[512];
+    UINTN size = sizeof(info);
+    EFI_FILE_INFO *fi;
+    UINTN i;
+
+    if (!dir || !name || !maxlen) return 0;
+    if (EFI_ERROR(dir->Read(dir, &size, info)) || size == 0) return 0;
+    fi = (EFI_FILE_INFO*)info;
+    for (i = 0; fi->FileName[i] && i + 1 < maxlen; ++i)
+        name[i] = fi->FileName[i];
+    name[i] = 0;
+    return 1;
 }
 
 void kplatform_close_dir(void *handle)
 {
-    (void)handle;
+    EFI_FILE_PROTOCOL *dir = (EFI_FILE_PROTOCOL*)handle;
+    if (dir) dir->Close(dir);
 }
 
 UINT64 kplatform_epoch(void)

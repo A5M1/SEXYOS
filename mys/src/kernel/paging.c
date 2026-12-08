@@ -69,9 +69,13 @@ UINT64 paging_create_user(void)
     kpml4 = phys_to_ptr(gKernelCr3);
     pml4 = table_alloc();
     if (!pml4) return 0;
-    for (i = 0; i < 512; ++i) pml4[i] = kpml4[i];
+    for (i = 0; i < 512; ++i) {
+        pml4[i] = kpml4[i];
+        if (i != 1) pml4[i] &= ~PTE_US;
+    }
 
     pml4[1] = 0;
+    serial_write("paging: kernel isolation on\n");
     return ptr_to_phys(pml4);
 }
 

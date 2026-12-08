@@ -72,7 +72,7 @@ description = BIOS Ring-3 C library
 patch = $(ELF_PATCH)
 output_dir = $(BIOS_DIR)
 output = libc.so
-sources = $(LIBC_SOURCES) $(SRC_HAL)/mem.asm $(USYSCALL_ASM)
+sources = $(LIBC_SOURCES) $(MEM_SYSV_ASM) $(USYSCALL_ASM)
 include_dirs = $(INCLUDE)
 
 [target:bios-os]
@@ -83,7 +83,7 @@ description = BIOS OS service library
 patch = $(ELF_PATCH)
 output_dir = $(BIOS_DIR)
 output = os.so
-sources = $(OS_SOURCES) $(SERIAL_ASM)
+sources = $(OS_SOURCES)
 include_dirs = $(INCLUDE)
 
 [target:bios-hid]
@@ -94,7 +94,7 @@ description = BIOS HID library
 patch = $(ELF_PATCH)
 output_dir = $(BIOS_DIR)
 output = hid.so
-sources = $(HID_SOURCES) $(SRC_HAL)/cpu.asm $(SERIAL_ASM)
+sources = $(HID_SOURCES) $(PORT_ASM)
 include_dirs = $(INCLUDE)
 
 [target:bios-gfx]
@@ -105,7 +105,7 @@ description = BIOS 3dfx graphics library
 patch = $(ELF_PATCH)
 output_dir = $(BIOS_DIR)
 output = 3dfx.so
-sources = $(GFX_SOURCES) $(GFX_ASM)
+sources = $(GFX_SOURCES) $(GFX_SYSV_ASM)
 include_dirs = $(INCLUDE)
 
 [target:bios-ui]

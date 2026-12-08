@@ -5,7 +5,7 @@
 #ifndef SEXYOS_DIRENT_H
 #define SEXYOS_DIRENT_H
 
-#include <sys/types.h>
+#include "sys/types.h"
 
 typedef struct __dirstream DIR;
 

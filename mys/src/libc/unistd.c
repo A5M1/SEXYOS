@@ -2,11 +2,11 @@
  * @file src/libc/unistd.c
  * @brief POSIX unistd syscall wrappers
  */
-#include <unistd.h>
-#include <fcntl.h>
-#include <errno.h>
-#include <time.h>
-#include <syscall.h>
+#include "unistd.h"
+#include "fcntl.h"
+#include "errno.h"
+#include "time.h"
+#include "syscall.h"
 #include "lp/usyscall.h"
 
 static ssize_t check(long r)

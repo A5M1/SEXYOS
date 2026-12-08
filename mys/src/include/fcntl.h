@@ -5,7 +5,7 @@
 #ifndef SEXYOS_FCNTL_H
 #define SEXYOS_FCNTL_H
 
-#include <sys/types.h>
+#include "sys/types.h"
 
 #define O_RDONLY  0x0000
 #define O_WRONLY  0x0001
