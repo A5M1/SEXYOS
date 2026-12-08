@@ -1,6 +1,6 @@
 [general]
 name = mys
-version = 0.1.0
+version = 0.1.2
 description = SexyOS native build
 build_dir = $(OBJ_DIR)
 source_dir = .
@@ -10,6 +10,11 @@ default_profile = release
 source_ext = .c .asm .s .S
 header_ext = .h .hpp .hxx
 jobs = 0
+env = [0]
+include = build-options.nfo
+on_error = stop
+version_auto = yes
+version_file = BOB.nfo
 
 [vars]
 CC = clang
@@ -21,6 +26,7 @@ MCOPY = mcopy
 MMD = mmd
 SFDISK = sfdisk
 XORRISO = xorriso
+PYTHON = python
 SRC = src
 INCLUDE = $(SRC)/include
 OBJ_DIR = build/obj
@@ -39,6 +45,60 @@ ELF_LINK = "$(LD_LLD)" -shared -Bsymbolic
 LINUX_LINK = "$(LD_LLD)" -static -e _start
 ARM_LINK = "$(LD_LLD)" -shared -Bsymbolic
 ELF_PATCH = 7=0x53 8=0x01 9=SEXYOS
+IMAGE_DIR = build
+UEFI_IMG = $(IMAGE_DIR)/sexyos.img
+EFI_IMG = $(IMAGE_DIR)/efiboot.img
+ISO_IMG = $(IMAGE_DIR)/sexyos.iso
+ISO_TREE = $(IMAGE_DIR)/iso_tree
+GPT_FILE = $(IMAGE_DIR)/gpt.txt
+MBR_IMG = $(IMAGE_DIR)/mbr.img
+ESP_ETC = $(OUT_DIR)/etc
+ESP_HOME = $(OUT_DIR)/home/user
+ESP_LOG = $(OUT_DIR)/var/log
+ESP_BIN = $(OUT_DIR)/bin
+ESP_BOOT = $(OUT_DIR)/EFI/BOOT
+ESP_OS = $(OUT_DIR)/EFI/OS
+BIOS_FAT_IMG = $(BIOS_DIR)/fat.img
+SRC_BOOT = $(SRC)/boot
+SRC_BOOT_BIOS = $(SRC_BOOT)/bios
+SRC_BOOT_UEFI = $(SRC_BOOT)/uefi
+SRC_KERNEL = $(SRC)/kernel
+SRC_LIBC = $(SRC)/libc
+SRC_OS = $(SRC)/os
+SRC_HID = $(SRC)/hid
+SRC_UI = $(SRC)/ui
+SRC_COMPAT = $(SRC)/compat
+SRC_CRYPTO = $(SRC)/crypto
+SRC_GFX = $(SRC)/drivers/gfx
+SRC_HAL = $(SRC)/hal
+SRC_HAL_ELF = $(SRC_HAL)/elf
+SRC_ARM = $(SRC_HAL)/arm64
+SRC_APPS = $(SRC)/apps
+SRC_LINUX = $(SRC)/linux
+KERNEL_CORE = $(SRC_KERNEL)/*.c $(SRC_HID)/*.c $(SRC_COMPAT)/*.c $(SRC_CRYPTO)/*.c
+KERNEL_UEFI = $(KERNEL_CORE) $(SRC_KERNEL)/uefi/*.c
+KERNEL_BIOS = $(KERNEL_CORE) $(SRC_BOOT_BIOS)/*.c $(SRC_GFX)/*.c
+LIBC_SOURCES = $(SRC_LIBC)/*.c
+OS_SOURCES = $(SRC_OS)/*.c
+HID_SOURCES = $(SRC_HID)/*.c
+GFX_SOURCES = $(SRC_GFX)/*.c
+UI_SOURCES = $(SRC_UI)/*.c
+BOOT_SOURCES = $(SRC_BOOT)/*.c
+LINUX_SOURCES = $(SRC_LINUX)/*.c
+HAL_ASM = $(SRC_HAL)/*.asm
+UEFI_ASM = $(SRC_BOOT_UEFI)/*.asm
+APP_START_ASM = $(SRC_HAL_ELF)/app_start.asm
+MEM_SYSV_ASM = $(SRC_HAL_ELF)/mem_sysv.asm
+USYSCALL_ASM = $(SRC_HAL_ELF)/usyscall.asm
+PORT_ASM = $(SRC_HAL_ELF)/port_sysv.asm
+GFX_SYSV_ASM = $(SRC_HAL_ELF)/gfx_sysv.asm
+SERIAL_ASM = $(SRC_HAL)/serial.asm
+BOOT_ENTRY_ASM = $(SRC_BOOT_UEFI)/efi_entry.asm
+BIOS_ENTRY_ASM = $(SRC_BOOT_BIOS)/bios_kernel_entry.asm
+GFX_ASM = $(SRC_GFX)/gfx.asm
+ARM_ASM = $(SRC_ARM)/*.S
+ELF_APP_ASM = $(APP_START_ASM) $(MEM_SYSV_ASM) $(USYSCALL_ASM)
+BIOS_KERNEL_ASM = $(BIOS_ENTRY_ASM) $(HAL_ASM) $(GFX_ASM)
 
 [compiler:clang-coff]
 path = $(CC)
@@ -110,7 +170,7 @@ compiler = clang-coff
 group = UEFI/Boot
 description = UEFI boot loader
 output = EFI/BOOT/BOOTX64.EFI
-sources = $(SRC)/boot/*.c $(SRC)/boot/uefi/efi_entry.asm $(SRC)/hal/serial.asm
+sources = $(BOOT_SOURCES) $(BOOT_ENTRY_ASM) $(SERIAL_ASM)
 include_dirs = $(INCLUDE)
 
 [target:os-efi]
@@ -119,7 +179,7 @@ compiler = clang-coff
 group = UEFI/Boot
 description = UEFI kernel
 output = EFI/OS/os.efi
-sources = $(SRC)/kernel/*.c $(SRC)/kernel/uefi/*.c $(SRC)/hid/*.c $(SRC)/compat/*.c $(SRC)/crypto/*.c $(SRC)/hal/*.asm $(SRC)/boot/uefi/*.asm
+sources = $(KERNEL_UEFI) $(HAL_ASM) $(UEFI_ASM)
 include_dirs = $(INCLUDE)
 
 [target:libc]
@@ -129,7 +189,7 @@ group = UEFI/Ring3
 description = Ring-3 C library
 patch = $(ELF_PATCH)
 output = EFI/OS/libc.so
-sources = $(SRC)/libc/*.c $(SRC)/hal/elf/mem_sysv.asm $(SRC)/hal/elf/usyscall.asm
+sources = $(LIBC_SOURCES) $(MEM_SYSV_ASM) $(USYSCALL_ASM)
 include_dirs = $(INCLUDE)
 
 [target:os]
@@ -139,7 +199,7 @@ group = UEFI/Ring3
 description = OS service library
 patch = $(ELF_PATCH)
 output = EFI/OS/os.so
-sources = $(SRC)/os/*.c
+sources = $(OS_SOURCES)
 include_dirs = $(INCLUDE)
 
 [target:hid]
@@ -149,7 +209,7 @@ group = UEFI/Ring3
 description = HID library
 patch = $(ELF_PATCH)
 output = EFI/OS/hid.so
-sources = $(SRC)/hid/*.c $(SRC)/hal/elf/port_sysv.asm
+sources = $(HID_SOURCES) $(PORT_ASM)
 include_dirs = $(INCLUDE)
 
 [target:gfx]
@@ -159,7 +219,7 @@ group = UEFI/Ring3
 description = 3dfx graphics library
 patch = $(ELF_PATCH)
 output = EFI/OS/3dfx.so
-sources = $(SRC)/drivers/gfx/*.c $(SRC)/hal/elf/gfx_sysv.asm
+sources = $(GFX_SOURCES) $(GFX_SYSV_ASM)
 include_dirs = $(INCLUDE)
 
 [target:ui]
@@ -169,7 +229,7 @@ group = UEFI/Ring3
 description = UI library
 patch = $(ELF_PATCH)
 output = EFI/OS/ui.so
-sources = $(SRC)/ui/*.c
+sources = $(UI_SOURCES)
 include_dirs = $(INCLUDE)
 
 [target:hello]
@@ -178,7 +238,7 @@ compiler = clang-linux
 group = UEFI/Ring3
 description = Linux test binary
 output = bin/hello.sexe
-sources = $(SRC)/linux/*.c
+sources = $(LINUX_SOURCES)
 include_dirs = $(INCLUDE)
 
 [target:app-%]
@@ -189,17 +249,19 @@ description = Ring-3 application
 patch = $(ELF_PATCH)
 each = $(SRC)/apps/%.c
 output = bin/%.sexe
-sources = $(SRC)/apps/%.c $(SRC)/hal/elf/app_start.asm $(SRC)/hal/elf/mem_sysv.asm $(SRC)/hal/elf/usyscall.asm $(SRC)/libc/*.c
+sources = $(SRC_APPS)/%.c $(ELF_APP_ASM) $(LIBC_SOURCES)
 include_dirs = $(INCLUDE)
 
 [target:apps]
 type = group
+buttons = build
 group = UEFI
 description = Build every Ring-3 application
 members = app-*
 
 [target:uefi-artifacts]
 type = group
+buttons = build
 group = UEFI
 description = Build all UEFI artifacts
 members = bootx64 os-efi libc os hid gfx ui hello apps
@@ -214,7 +276,7 @@ actions.1 = mkdir $(OUT_DIR)/etc $(OUT_DIR)/home/user $(OUT_DIR)/var/log $(OUT_D
 actions.2 = write $(OUT_DIR)/etc/os-release "NAME=SexyOS"
 actions.3 = append $(OUT_DIR)/etc/os-release "ID=sexyos"
 actions.4 = append $(OUT_DIR)/etc/os-release "VERSION=0.1"
-actions.5 = append $(OUT_DIR)/etc/os-release "PRETTY_NAME=SexyOS 0.1"
+actions.5 = append $(OUT_DIR)/etc/os-release 'PRETTY_NAME="SexyOS 0.1"'
 actions.6 = write $(OUT_DIR)/etc/hostname "sexyos"
 actions.7 = write $(OUT_DIR)/etc/motd "Welcome to SexyOS."
 actions.8 = write $(OUT_DIR)/etc/desktop.conf "Terminal|term.sexe|shell"
@@ -240,20 +302,20 @@ actions.4 = runstdin build/gpt.txt $(SFDISK) build/sexyos.img
 actions.5 = run $(MFORMAT) -i build/sexyos.img@@1048576 -F -v SEXYOS ::
 actions.6 = run $(MMD) -i build/sexyos.img@@1048576 ::/EFI ::/EFI/BOOT ::/EFI/OS ::/bin ::/etc ::/home ::/home/user ::/var ::/var/log ::/var/tmp ::/tmp ::/dev ::/usr ::/usr/lib ::/root
 actions.7 = run $(MCOPY) -i build/sexyos.img@@1048576 $(OUT_DIR)/EFI/BOOT/BOOTX64.EFI ::/EFI/BOOT/BOOTX64.EFI
-actions.8 = run $(MCOPY) -s -i build/sexyos.img@@1048576 $(OUT_DIR)/EFI/OS ::/EFI/OS
-actions.9 = run $(MCOPY) -s -i build/sexyos.img@@1048576 $(OUT_DIR)/bin ::/bin
-actions.10 = run $(MCOPY) -s -i build/sexyos.img@@1048576 $(OUT_DIR)/etc ::/etc
-actions.11 = run $(MCOPY) -s -i build/sexyos.img@@1048576 $(OUT_DIR)/home/user ::/home/user
-actions.12 = run $(MCOPY) -s -i build/sexyos.img@@1048576 $(OUT_DIR)/var/log ::/var/log
+actions.8 = run $(MCOPY) -s -i build/sexyos.img@@1048576 $(OUT_DIR)/EFI/OS/. ::/EFI/OS
+actions.9 = run $(MCOPY) -s -i build/sexyos.img@@1048576 $(OUT_DIR)/bin/. ::/bin
+actions.10 = run $(MCOPY) -s -i build/sexyos.img@@1048576 $(OUT_DIR)/etc/. ::/etc
+actions.11 = run $(MCOPY) -s -i build/sexyos.img@@1048576 $(OUT_DIR)/home/user/. ::/home/user
+actions.12 = run $(MCOPY) -s -i build/sexyos.img@@1048576 $(OUT_DIR)/var/log/. ::/var/log
 actions.13 = truncate build/efiboot.img 16777216
 actions.14 = run $(MFORMAT) -i build/efiboot.img -v SEXYOS ::
 actions.15 = run $(MMD) -i build/efiboot.img ::/EFI ::/EFI/BOOT ::/EFI/OS ::/bin ::/etc ::/home ::/home/user ::/var ::/var/log ::/var/tmp ::/tmp ::/dev ::/usr ::/usr/lib ::/root
 actions.16 = run $(MCOPY) -i build/efiboot.img $(OUT_DIR)/EFI/BOOT/BOOTX64.EFI ::/EFI/BOOT/BOOTX64.EFI
-actions.17 = run $(MCOPY) -s -i build/efiboot.img $(OUT_DIR)/EFI/OS ::/EFI/OS
-actions.18 = run $(MCOPY) -s -i build/efiboot.img $(OUT_DIR)/bin ::/bin
-actions.19 = run $(MCOPY) -s -i build/efiboot.img $(OUT_DIR)/etc ::/etc
-actions.20 = run $(MCOPY) -s -i build/efiboot.img $(OUT_DIR)/home/user ::/home/user
-actions.21 = run $(MCOPY) -s -i build/efiboot.img $(OUT_DIR)/var/log ::/var/log
+actions.17 = run $(MCOPY) -s -i build/efiboot.img $(OUT_DIR)/EFI/OS/. ::/EFI/OS
+actions.18 = run $(MCOPY) -s -i build/efiboot.img $(OUT_DIR)/bin/. ::/bin
+actions.19 = run $(MCOPY) -s -i build/efiboot.img $(OUT_DIR)/etc/. ::/etc
+actions.20 = run $(MCOPY) -s -i build/efiboot.img $(OUT_DIR)/home/user/. ::/home/user
+actions.21 = run $(MCOPY) -s -i build/efiboot.img $(OUT_DIR)/var/log/. ::/var/log
 
 [target:iso]
 type = object
@@ -270,6 +332,7 @@ actions.4 = run $(XORRISO) -as mkisofs -iso-level 3 -V SEXYOS -eltorito-platform
 
 [target:uefi]
 type = group
+buttons = build
 group = UEFI
 description = Build UEFI images
 members = iso
@@ -281,7 +344,7 @@ group = BIOS/Boot
 description = BIOS MBR ELF
 output_dir = $(BIOS_DIR)
 output = mbr.elf
-sources = $(SRC)/boot/bios/mbr.asm
+sources = $(SRC_BOOT_BIOS)/mbr.asm
 
 [target:bios-mbr-bin]
 type = object
@@ -300,7 +363,7 @@ group = BIOS/Boot
 description = BIOS stage2 ELF
 output_dir = $(BIOS_DIR)
 output = stage2.elf
-sources = $(SRC)/boot/bios/stage2.asm
+sources = $(SRC_BOOT_BIOS)/stage2.asm
 
 [target:bios-stage2-bin]
 type = object
@@ -319,7 +382,7 @@ group = BIOS/Kernel
 description = BIOS kernel ELF
 output_dir = $(BIOS_DIR)
 output = bios_kernel.elf
-sources = $(SRC)/kernel/*.c $(SRC)/hid/*.c $(SRC)/compat/*.c $(SRC)/crypto/*.c $(SRC)/boot/bios/*.c $(SRC)/drivers/gfx/*.c $(SRC)/boot/bios/bios_kernel_entry.asm $(SRC)/hal/*.asm $(SRC)/drivers/gfx/gfx.asm
+sources = $(KERNEL_BIOS) $(BIOS_KERNEL_ASM)
 include_dirs = $(INCLUDE)
 
 [target:bios-kernel-bin]
@@ -332,6 +395,79 @@ output = bios_kernel.bin
 depends = bios-kernel-elf
 actions.1 = run $(OBJCOPY) -O binary $(BIOS_DIR)/bios_kernel.elf $(BIOS_DIR)/bios_kernel.bin
 
+[target:bios-libc]
+type = shared
+compiler = clang-elf
+group = BIOS/Libraries
+description = BIOS Ring-3 C library
+patch = $(ELF_PATCH)
+output_dir = $(BIOS_DIR)
+output = libc.so
+sources = $(LIBC_SOURCES) $(SRC_HAL)/mem.asm $(USYSCALL_ASM)
+include_dirs = $(INCLUDE)
+
+[target:bios-os]
+type = shared
+compiler = clang-elf
+group = BIOS/Libraries
+description = BIOS OS service library
+patch = $(ELF_PATCH)
+output_dir = $(BIOS_DIR)
+output = os.so
+sources = $(OS_SOURCES) $(SERIAL_ASM)
+include_dirs = $(INCLUDE)
+
+[target:bios-hid]
+type = shared
+compiler = clang-elf
+group = BIOS/Libraries
+description = BIOS HID library
+patch = $(ELF_PATCH)
+output_dir = $(BIOS_DIR)
+output = hid.so
+sources = $(HID_SOURCES) $(SRC_HAL)/cpu.asm $(SERIAL_ASM)
+include_dirs = $(INCLUDE)
+
+[target:bios-gfx]
+type = shared
+compiler = clang-elf
+group = BIOS/Libraries
+description = BIOS 3dfx graphics library
+patch = $(ELF_PATCH)
+output_dir = $(BIOS_DIR)
+output = 3dfx.so
+sources = $(GFX_SOURCES) $(GFX_ASM)
+include_dirs = $(INCLUDE)
+
+[target:bios-ui]
+type = shared
+compiler = clang-elf
+group = BIOS/Libraries
+description = BIOS UI library
+patch = $(ELF_PATCH)
+output_dir = $(BIOS_DIR)
+output = ui.so
+sources = $(UI_SOURCES)
+include_dirs = $(INCLUDE)
+
+[target:bios-app-%]
+type = object
+compiler = clang-app
+group = BIOS/Apps
+description = BIOS Ring-3 application
+each = $(SRC)/apps/%.c
+output_dir = $(BIOS_DIR)/apps
+output = %.sexe
+depends = app-%
+actions.1 = copy $(OUT_DIR)/bin/%.sexe $(BIOS_DIR)/apps/%.sexe
+
+[target:bios-apps]
+type = group
+buttons = build
+group = BIOS
+description = Build every BIOS application
+members = bios-app-*
+
 [target:bios-fat]
 type = object
 compiler = clang-app
@@ -339,7 +475,7 @@ group = BIOS/Images
 description = BIOS FAT test volume
 output_dir = $(BIOS_DIR)
 output = fat.img
-depends = apps libc os hid gfx ui
+depends = bios-apps bios-libc bios-os bios-hid bios-gfx bios-ui
 actions.1 = truncate $(BIOS_DIR)/fat.img 16777216
 actions.2 = run $(MFORMAT) -i $(BIOS_DIR)/fat.img -v SEXYOS ::
 actions.3 = run $(MCOPY) -i $(BIOS_DIR)/fat.img $(SRC)/boot/bios/hello.txt ::/HELLO.TXT
@@ -357,12 +493,12 @@ actions.14 = run $(MCOPY) -i $(BIOS_DIR)/fat.img $(BIOS_DIR)/os-release ::/os-re
 actions.15 = run $(MCOPY) -i $(BIOS_DIR)/fat.img $(BIOS_DIR)/hostname ::/hostname
 actions.16 = run $(MCOPY) -i $(BIOS_DIR)/fat.img $(BIOS_DIR)/motd ::/motd
 actions.17 = run $(MCOPY) -i $(BIOS_DIR)/fat.img $(BIOS_DIR)/desktop.conf ::/desktop.conf
-actions.18 = run $(MCOPY) -s -i $(BIOS_DIR)/fat.img $(OUT_DIR)/bin ::/
-actions.19 = run $(MCOPY) -i $(BIOS_DIR)/fat.img $(OUT_DIR)/EFI/OS/libc.so ::/libc.so
-actions.20 = run $(MCOPY) -i $(BIOS_DIR)/fat.img $(OUT_DIR)/EFI/OS/os.so ::/os.so
-actions.21 = run $(MCOPY) -i $(BIOS_DIR)/fat.img $(OUT_DIR)/EFI/OS/hid.so ::/hid.so
-actions.22 = run $(MCOPY) -i $(BIOS_DIR)/fat.img $(OUT_DIR)/EFI/OS/3dfx.so ::/3dfx.so
-actions.23 = run $(MCOPY) -i $(BIOS_DIR)/fat.img $(OUT_DIR)/EFI/OS/ui.so ::/ui.so
+actions.18 = run $(MCOPY) -s -i $(BIOS_DIR)/fat.img $(BIOS_DIR)/apps/. ::/
+actions.19 = run $(MCOPY) -i $(BIOS_DIR)/fat.img $(BIOS_DIR)/libc.so ::/libc.so
+actions.20 = run $(MCOPY) -i $(BIOS_DIR)/fat.img $(BIOS_DIR)/os.so ::/os.so
+actions.21 = run $(MCOPY) -i $(BIOS_DIR)/fat.img $(BIOS_DIR)/hid.so ::/hid.so
+actions.22 = run $(MCOPY) -i $(BIOS_DIR)/fat.img $(BIOS_DIR)/3dfx.so ::/3dfx.so
+actions.23 = run $(MCOPY) -i $(BIOS_DIR)/fat.img $(BIOS_DIR)/ui.so ::/ui.so
 
 [target:bios-img]
 type = object
@@ -380,6 +516,7 @@ actions.5 = embed build/mbr.img $(BIOS_DIR)/fat.img 1048576
 
 [target:bios]
 type = group
+buttons = build
 group = BIOS
 description = Build legacy BIOS images
 members = bios-img
@@ -392,7 +529,7 @@ description = ARM64 Ring-3 C library
 patch = $(ELF_PATCH)
 output_dir = $(ARM_DIR)/lib
 output = libc.so
-sources = $(SRC)/hal/arm64/*.S $(SRC)/libc/*.c
+sources = $(ARM_ASM) $(LIBC_SOURCES)
 include_dirs = $(INCLUDE)
 
 [target:arm64-objects]
@@ -400,17 +537,79 @@ type = object
 compiler = clang-arm64
 group = ARM64
 description = ARM64 portable objects
-sources = $(SRC)/os/*.c $(SRC)/ui/*.c $(SRC)/drivers/gfx/*.c $(SRC)/hid/*.c
+sources = $(OS_SOURCES) $(UI_SOURCES) $(GFX_SOURCES) $(HID_SOURCES)
 include_dirs = $(INCLUDE)
 
 [target:arm64]
 type = group
+buttons = build
 group = ARM64
 description = Build ARM64 artifacts
 members = arm64-libc arm64-objects
 
+[target:qemu]
+type = phony
+group = Run
+description = Boot SexyOS in QEMU with GUI and serial console
+buttons = run
+depends = uefi-image
+actions.1 = message Launching SexyOS with GUI and serial console
+actions.2 = run $(PYTHON) scripts/mys.py run --gui --no-build --open-console
+
+[target:qemu-iso]
+type = phony
+group = Run
+description = Boot the SexyOS ISO in QEMU with GUI and serial console
+buttons = run
+depends = iso
+actions.1 = message Launching SexyOS ISO with GUI and serial console
+actions.2 = run $(PYTHON) scripts/mys.py run --gui --no-build --iso --open-console
+
+[group:Run]
+description = QEMU boot targets
+
+[group:UEFI]
+description = UEFI filesystem and images
+
+[group:BIOS]
+description = Legacy BIOS images
+
+[group:ARM64]
+description = ARM64 artifacts
+
+[group:All]
+description = All platform builds
+
+[group:UEFI/Boot]
+description = UEFI loader and kernel
+
+[group:UEFI/Ring3]
+description = Ring-3 libraries and applications
+
+[group:UEFI/Apps]
+description = Ring-3 applications
+
+[group:UEFI/Images]
+description = ESP disk and ISO images
+
+[group:BIOS/Boot]
+description = MBR and stage2 chain
+
+[group:BIOS/Kernel]
+description = Native BIOS kernel
+
+[group:BIOS/Libraries]
+description = BIOS Ring-3 libraries
+
+[group:BIOS/Apps]
+description = BIOS applications
+
+[group:BIOS/Images]
+description = BIOS disk images
+
 [target:all]
 type = group
+buttons = build
 group = All
 description = Build all platforms
 members = Platforms
@@ -432,4 +631,4 @@ description = ARM64 build
 members = arm64
 
 [phony]
-targets = stage uefi-image iso bios-fat bios-img
+targets = stage uefi-image iso bios-fat bios-img qemu qemu-iso

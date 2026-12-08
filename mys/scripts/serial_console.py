@@ -1,4 +1,4 @@
-"""Full serial console for VMware named-pipe serial ports.
+r"""Full serial console for VMware named-pipe serial ports.
 
 SexyOS mirrors its kernel console to COM1 (0x3F8, 115200 8N1) via
 ``serial_write``.  Attach the VM's virtual serial port to a named pipe and run

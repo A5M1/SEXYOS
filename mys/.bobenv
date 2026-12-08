@@ -1,0 +1,9 @@
+[vars]
+MSYS = C:/msys64
+LLVM = C:/Program Files/LLVM
+MINGW_BIN = $(MSYS)/mingw64/bin
+USR_BIN = $(MSYS)/usr/bin
+LLVM_BIN = $(LLVM)/bin
+
+[env:0]
+tools = $(MINGW_BIN)/clang.exe;$(LLVM_BIN)/lld-link.exe;$(LLVM_BIN)/ld.lld.exe;$(MINGW_BIN)/objcopy.exe;$(MINGW_BIN)/mformat.exe;$(MINGW_BIN)/mcopy.exe;$(MINGW_BIN)/mmd.exe;$(USR_BIN)/sfdisk.exe;$(USR_BIN)/xorriso.exe
