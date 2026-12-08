@@ -1,4 +1,5 @@
 # this is sexyos
+<img width="1919" height="995" alt="image" src="https://github.com/user-attachments/assets/48b1afbd-83b4-4ba0-9467-c1a305cf7839" />
 
 
 ### ai disclosure 
