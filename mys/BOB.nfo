@@ -1,6 +1,6 @@
 [general]
 name = mys
-version = 0.1.2
+version = 0.1.5
 description = SexyOS native build
 build_dir = $(OBJ_DIR)
 source_dir = .
@@ -275,8 +275,8 @@ depends = uefi-artifacts
 actions.1 = mkdir $(OUT_DIR)/etc $(OUT_DIR)/home/user $(OUT_DIR)/var/log $(OUT_DIR)/var/tmp $(OUT_DIR)/tmp $(OUT_DIR)/dev $(OUT_DIR)/usr/lib $(OUT_DIR)/root
 actions.2 = write $(OUT_DIR)/etc/os-release "NAME=SexyOS"
 actions.3 = append $(OUT_DIR)/etc/os-release "ID=sexyos"
-actions.4 = append $(OUT_DIR)/etc/os-release "VERSION=0.1"
-actions.5 = append $(OUT_DIR)/etc/os-release 'PRETTY_NAME="SexyOS 0.1"'
+actions.4 = append $(OUT_DIR)/etc/os-release "VERSION=$VERSION"
+actions.5 = append $(OUT_DIR)/etc/os-release 'PRETTY_NAME="SexyOS $VERSION"'
 actions.6 = write $(OUT_DIR)/etc/hostname "sexyos"
 actions.7 = write $(OUT_DIR)/etc/motd "Welcome to SexyOS."
 actions.8 = write $(OUT_DIR)/etc/desktop.conf "Terminal|term.sexe|shell"
@@ -481,7 +481,7 @@ actions.2 = run $(MFORMAT) -i $(BIOS_DIR)/fat.img -v SEXYOS ::
 actions.3 = run $(MCOPY) -i $(BIOS_DIR)/fat.img $(SRC)/boot/bios/hello.txt ::/HELLO.TXT
 actions.4 = write $(BIOS_DIR)/os-release "NAME=SexyOS"
 actions.5 = append $(BIOS_DIR)/os-release "ID=sexyos"
-actions.6 = append $(BIOS_DIR)/os-release "VERSION=0.1"
+actions.6 = append $(BIOS_DIR)/os-release "VERSION=$VERSION"
 actions.7 = write $(BIOS_DIR)/hostname "sexyos"
 actions.8 = write $(BIOS_DIR)/motd "Welcome to SexyOS."
 actions.9 = write $(BIOS_DIR)/desktop.conf "Terminal|term.sexe|shell"
