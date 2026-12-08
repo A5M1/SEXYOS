@@ -32,6 +32,7 @@ from __future__ import annotations
 
 import argparse
 import os
+import subprocess
 import sys
 import threading
 import time
@@ -565,10 +566,33 @@ def make_parser() -> argparse.ArgumentParser:
     p.add_argument("--exit-on-disconnect", action="store_true",
                    help="quit when the VM/socket disconnects instead of "
                         "reconnecting (useful for a QEMU-owned console)")
+    p.add_argument("--spawn", action="store_true",
+                   help="start a detached console window and return")
     p.add_argument("--scrollback", type=int, default=30000, metavar="LINES",
                    help="console scrollback buffer size in lines (0 = leave "
                         "the terminal default)")
     return p
+
+def spawn_console(argv: list[str]) -> int:
+    """Start the console in a separate terminal window."""
+    script = os.path.abspath(__file__)
+    args = [arg for arg in argv if arg != "--spawn"]
+    if IS_WINDOWS:
+        flags = getattr(subprocess, "CREATE_NEW_CONSOLE", 0x00000010)
+        subprocess.Popen([sys.executable, script, *args], creationflags=flags)
+        return 0
+    for term in (
+        ["x-terminal-emulator", "-e"],
+        ["gnome-terminal", "--"],
+        ["konsole", "-e"],
+        ["xterm", "-e"],
+    ):
+        try:
+            subprocess.Popen([*term, sys.executable, script, *args])
+            return 0
+        except OSError:
+            continue
+    return 1
 
 def _parse_tcp(spec: str) -> tuple[str, int]:
     """_parse_tcp."""
@@ -657,7 +681,10 @@ def run(args) -> int:
 
 def main(argv=None) -> int:
     """main."""
-    return run(make_parser().parse_args(argv))
+    args = list(sys.argv[1:] if argv is None else argv)
+    if "--spawn" in args:
+        return spawn_console(args)
+    return run(make_parser().parse_args(args))
 
 if __name__ == "__main__":
     sys.exit(main())
