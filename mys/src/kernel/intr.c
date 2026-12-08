@@ -33,6 +33,7 @@ static EFI_SYSTEM_TABLE *gST;
 static IdtGate gIDT[256] __attribute__((aligned(16)));
 static IdtGate gOldIDT[256] __attribute__((aligned(16)));
 static volatile UINT64 gExceptionCount;
+static volatile int gExceptionActive;
 static void (LP_API *gUserFaultHandler)(struct InterruptFrame *f);
 
 void intr_set_user_fault_handler(void (LP_API *fn)(struct InterruptFrame *f))
@@ -151,6 +152,9 @@ static void serial_hex(UINT64 value)
 
 void interrupt_dispatch(InterruptFrame *f)
 {
+    if (gExceptionActive)
+        for (;;) cpu_hlt();
+    gExceptionActive = 1;
     ++gExceptionCount;
 
     out16(L"\r\n[exception] ");
@@ -180,11 +184,13 @@ void interrupt_dispatch(InterruptFrame *f)
     if (f->Vector == 3) {
         out16(L"  (breakpoint acknowledged)\r\n");
         serial_write16(L"[exception] breakpoint handled\r\n");
+        gExceptionActive = 0;
         return;
     }
 
     if ((f->Cs & 3) == 3) {
         if (gUserFaultHandler) {
+            gExceptionActive = 0;
             gUserFaultHandler(f);
             return;
         }

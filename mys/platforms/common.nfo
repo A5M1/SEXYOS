@@ -1,6 +1,7 @@
 bob
 [vars]
 KERNEL_CORE = $(SRC)/kernel/*.c $(SRC)/hid/*.c $(SRC)/compat/*.c $(SRC)/crypto/*.c
+SRC_APPS = $(SRC)/apps
 LIBC_SOURCES = $(SRC)/libc/*.c
 OS_SOURCES = $(SRC)/os/*.c
 HID_SOURCES = $(SRC)/hid/*.c
