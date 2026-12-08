@@ -1,3 +1,27 @@
+[vars]
+IMAGE_DIR = build
+UEFI_IMG = $(IMAGE_DIR)/sexyos.img
+EFI_IMG = $(IMAGE_DIR)/efiboot.img
+ISO_IMG = $(IMAGE_DIR)/sexyos.iso
+ISO_TREE = $(IMAGE_DIR)/iso_tree
+GPT_FILE = $(IMAGE_DIR)/gpt.txt
+ESP_ETC = $(OUT_DIR)/etc
+ESP_HOME = $(OUT_DIR)/home/user
+ESP_LOG = $(OUT_DIR)/var/log
+ESP_BIN = $(OUT_DIR)/bin
+ESP_BOOT = $(OUT_DIR)/EFI/BOOT
+ESP_OS = $(OUT_DIR)/EFI/OS
+KERNEL_UEFI = $(KERNEL_CORE) $(SRC)/kernel/uefi/*.c
+BOOT_SOURCES = $(SRC)/boot/*.c
+LINUX_SOURCES = $(SRC)/linux/*.c
+UEFI_ASM = $(SRC)/boot/uefi/*.asm
+APP_START_ASM = $(SRC)/hal/elf/app_start.asm
+MEM_SYSV_ASM = $(SRC)/hal/elf/mem_sysv.asm
+USYSCALL_ASM = $(SRC)/hal/elf/usyscall.asm
+PORT_ASM = $(SRC)/hal/elf/port_sysv.asm
+GFX_SYSV_ASM = $(SRC)/hal/elf/gfx_sysv.asm
+BOOT_ENTRY_ASM = $(SRC)/boot/uefi/efi_entry.asm
+ELF_APP_ASM = $(APP_START_ASM) $(MEM_SYSV_ASM) $(USYSCALL_ASM)
 [target:bootx64]
 type = executable
 compiler = clang-coff

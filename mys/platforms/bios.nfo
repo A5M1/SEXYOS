@@ -1,3 +1,10 @@
+[vars]
+BIOS_DIR = build/bios
+BIOS_FAT_IMG = $(BIOS_DIR)/fat.img
+KERNEL_BIOS = $(KERNEL_CORE) $(SRC)/boot/bios/*.c $(SRC)/drivers/gfx/*.c
+BIOS_ENTRY_ASM = $(SRC)/boot/bios/bios_kernel_entry.asm
+GFX_ASM = $(SRC)/drivers/gfx/gfx.asm
+BIOS_KERNEL_ASM = $(BIOS_ENTRY_ASM) $(SRC)/hal/*.asm $(GFX_ASM)
 [target:bios-mbr-elf]
 type = executable
 compiler = clang-mbr

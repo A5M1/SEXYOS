@@ -1,0 +1,9 @@
+[vars]
+KERNEL_CORE = $(SRC)/kernel/*.c $(SRC)/hid/*.c $(SRC)/compat/*.c $(SRC)/crypto/*.c
+LIBC_SOURCES = $(SRC)/libc/*.c
+OS_SOURCES = $(SRC)/os/*.c
+HID_SOURCES = $(SRC)/hid/*.c
+GFX_SOURCES = $(SRC)/drivers/gfx/*.c
+UI_SOURCES = $(SRC)/ui/*.c
+SERIAL_ASM = $(SRC)/hal/serial.asm
+HAL_ASM = $(SRC)/hal/*.asm

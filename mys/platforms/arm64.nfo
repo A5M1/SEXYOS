@@ -1,3 +1,6 @@
+[vars]
+ARM_DIR = build/arm64
+ARM_ASM = $(SRC)/hal/arm64/*.S
 [target:arm64-libc]
 type = shared
 compiler = clang-arm64
