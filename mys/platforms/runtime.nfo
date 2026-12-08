@@ -1,0 +1,21 @@
+[target:qemu]
+type = phony
+group = Run
+description = Boot SexyOS in QEMU with GUI and serial console
+buttons = run
+depends = uefi-image
+actions.1 = message Launching SexyOS with GUI and serial console
+actions.2 = run $(PYTHON) scripts/mys.py run --gui --no-build --open-console
+
+[target:qemu-iso]
+type = phony
+group = Run
+description = Boot the SexyOS ISO in QEMU with GUI and serial console
+buttons = run
+depends = iso
+actions.1 = message Launching SexyOS ISO with GUI and serial console
+actions.2 = run $(PYTHON) scripts/mys.py run --gui --no-build --iso --open-console
+
+[group:Run]
+description = QEMU boot targets
+

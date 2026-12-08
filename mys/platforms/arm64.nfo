@@ -1,0 +1,29 @@
+[target:arm64-libc]
+type = shared
+compiler = clang-arm64
+group = ARM64
+description = ARM64 Ring-3 C library
+patch = $(ELF_PATCH)
+output_dir = $(ARM_DIR)/lib
+output = libc.so
+sources = $(ARM_ASM) $(LIBC_SOURCES)
+include_dirs = $(INCLUDE)
+
+[target:arm64-objects]
+type = object
+compiler = clang-arm64
+group = ARM64
+description = ARM64 portable objects
+sources = $(OS_SOURCES) $(UI_SOURCES) $(GFX_SOURCES) $(HID_SOURCES)
+include_dirs = $(INCLUDE)
+
+[target:arm64]
+type = group
+buttons = build
+group = ARM64
+description = Build ARM64 artifacts
+members = arm64-libc arm64-objects
+
+[group:ARM64]
+description = ARM64 artifacts
+

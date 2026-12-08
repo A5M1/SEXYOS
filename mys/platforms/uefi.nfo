@@ -1,0 +1,188 @@
+[target:bootx64]
+type = executable
+compiler = clang-coff
+group = UEFI/Boot
+description = UEFI boot loader
+output = EFI/BOOT/BOOTX64.EFI
+sources = $(BOOT_SOURCES) $(BOOT_ENTRY_ASM) $(SERIAL_ASM)
+include_dirs = $(INCLUDE)
+
+[target:os-efi]
+type = executable
+compiler = clang-coff
+group = UEFI/Boot
+description = UEFI kernel
+output = EFI/OS/os.efi
+sources = $(KERNEL_UEFI) $(HAL_ASM) $(UEFI_ASM)
+include_dirs = $(INCLUDE)
+
+[target:libc]
+type = shared
+compiler = clang-elf
+group = UEFI/Ring3
+description = Ring-3 C library
+patch = $(ELF_PATCH)
+output = EFI/OS/libc.so
+sources = $(LIBC_SOURCES) $(MEM_SYSV_ASM) $(USYSCALL_ASM)
+include_dirs = $(INCLUDE)
+
+[target:os]
+type = shared
+compiler = clang-elf
+group = UEFI/Ring3
+description = OS service library
+patch = $(ELF_PATCH)
+output = EFI/OS/os.so
+sources = $(OS_SOURCES)
+include_dirs = $(INCLUDE)
+
+[target:hid]
+type = shared
+compiler = clang-elf
+group = UEFI/Ring3
+description = HID library
+patch = $(ELF_PATCH)
+output = EFI/OS/hid.so
+sources = $(HID_SOURCES) $(PORT_ASM)
+include_dirs = $(INCLUDE)
+
+[target:gfx]
+type = shared
+compiler = clang-elf
+group = UEFI/Ring3
+description = 3dfx graphics library
+patch = $(ELF_PATCH)
+output = EFI/OS/3dfx.so
+sources = $(GFX_SOURCES) $(GFX_SYSV_ASM)
+include_dirs = $(INCLUDE)
+
+[target:ui]
+type = shared
+compiler = clang-elf
+group = UEFI/Ring3
+description = UI library
+patch = $(ELF_PATCH)
+output = EFI/OS/ui.so
+sources = $(UI_SOURCES)
+include_dirs = $(INCLUDE)
+
+[target:hello]
+type = executable
+compiler = clang-linux
+group = UEFI/Ring3
+description = Linux test binary
+output = bin/hello.sexe
+sources = $(LINUX_SOURCES)
+include_dirs = $(INCLUDE)
+
+[target:app-%]
+type = executable
+compiler = clang-app
+group = UEFI/Apps
+description = Ring-3 application
+patch = $(ELF_PATCH)
+each = $(SRC)/apps/%.c
+output = bin/%.sexe
+sources = $(SRC_APPS)/%.c $(ELF_APP_ASM) $(LIBC_SOURCES)
+include_dirs = $(INCLUDE)
+
+[target:apps]
+type = group
+buttons = build
+group = UEFI
+description = Build every Ring-3 application
+members = app-*
+
+[target:uefi-artifacts]
+type = group
+buttons = build
+group = UEFI
+description = Build all UEFI artifacts
+members = bootx64 os-efi libc os hid gfx ui hello apps
+
+[target:stage]
+type = object
+compiler = clang-app
+group = UEFI/Images
+description = Stage the ESP filesystem tree
+depends = uefi-artifacts
+actions.1 = mkdir $(OUT_DIR)/etc $(OUT_DIR)/home/user $(OUT_DIR)/var/log $(OUT_DIR)/var/tmp $(OUT_DIR)/tmp $(OUT_DIR)/dev $(OUT_DIR)/usr/lib $(OUT_DIR)/root
+actions.2 = write $(OUT_DIR)/etc/os-release "NAME=SexyOS"
+actions.3 = append $(OUT_DIR)/etc/os-release "ID=sexyos"
+actions.4 = append $(OUT_DIR)/etc/os-release "VERSION=$VERSION"
+actions.5 = append $(OUT_DIR)/etc/os-release 'PRETTY_NAME="SexyOS $VERSION"'
+actions.6 = write $(OUT_DIR)/etc/hostname "sexyos"
+actions.7 = write $(OUT_DIR)/etc/motd "Welcome to SexyOS."
+actions.8 = write $(OUT_DIR)/etc/desktop.conf "Terminal|term.sexe|shell"
+actions.9 = append $(OUT_DIR)/etc/desktop.conf "Pong|pong.sexe|pong"
+actions.10 = append $(OUT_DIR)/etc/desktop.conf "Mouse|mouse.sexe|mouse"
+actions.11 = append $(OUT_DIR)/etc/desktop.conf "Random|rand.sexe|system"
+actions.12 = append $(OUT_DIR)/etc/desktop.conf "Sysinfo|sexyfetch.sexe|system"
+actions.13 = write $(OUT_DIR)/home/user/README "Your home directory."
+actions.14 = write $(OUT_DIR)/var/log/README "System logs."
+
+[target:uefi-image]
+type = object
+compiler = clang-app
+group = UEFI/Images
+description = Build the GPT disk and EFI boot images
+output_dir = build
+output = sexyos.img
+depends = stage
+actions.1 = write build/gpt.txt "label: gpt"
+actions.2 = append build/gpt.txt 'start=2048, type=C12A7328-F81F-11D2-BA4B-00A0C93EC93B, name="EFI System"'
+actions.3 = truncate build/sexyos.img 134217728
+actions.4 = runstdin build/gpt.txt $(SFDISK) build/sexyos.img
+actions.5 = run $(MFORMAT) -i build/sexyos.img@@1048576 -F -v SEXYOS ::
+actions.6 = run $(MMD) -i build/sexyos.img@@1048576 ::/EFI ::/EFI/BOOT ::/EFI/OS ::/bin ::/etc ::/home ::/home/user ::/var ::/var/log ::/var/tmp ::/tmp ::/dev ::/usr ::/usr/lib ::/root
+actions.7 = run $(MCOPY) -i build/sexyos.img@@1048576 $(OUT_DIR)/EFI/BOOT/BOOTX64.EFI ::/EFI/BOOT/BOOTX64.EFI
+actions.8 = run $(MCOPY) -s -i build/sexyos.img@@1048576 $(OUT_DIR)/EFI/OS/. ::/EFI/OS
+actions.9 = run $(MCOPY) -s -i build/sexyos.img@@1048576 $(OUT_DIR)/bin/. ::/bin
+actions.10 = run $(MCOPY) -s -i build/sexyos.img@@1048576 $(OUT_DIR)/etc/. ::/etc
+actions.11 = run $(MCOPY) -s -i build/sexyos.img@@1048576 $(OUT_DIR)/home/user/. ::/home/user
+actions.12 = run $(MCOPY) -s -i build/sexyos.img@@1048576 $(OUT_DIR)/var/log/. ::/var/log
+actions.13 = truncate build/efiboot.img 16777216
+actions.14 = run $(MFORMAT) -i build/efiboot.img -v SEXYOS ::
+actions.15 = run $(MMD) -i build/efiboot.img ::/EFI ::/EFI/BOOT ::/EFI/OS ::/bin ::/etc ::/home ::/home/user ::/var ::/var/log ::/var/tmp ::/tmp ::/dev ::/usr ::/usr/lib ::/root
+actions.16 = run $(MCOPY) -i build/efiboot.img $(OUT_DIR)/EFI/BOOT/BOOTX64.EFI ::/EFI/BOOT/BOOTX64.EFI
+actions.17 = run $(MCOPY) -s -i build/efiboot.img $(OUT_DIR)/EFI/OS/. ::/EFI/OS
+actions.18 = run $(MCOPY) -s -i build/efiboot.img $(OUT_DIR)/bin/. ::/bin
+actions.19 = run $(MCOPY) -s -i build/efiboot.img $(OUT_DIR)/etc/. ::/etc
+actions.20 = run $(MCOPY) -s -i build/efiboot.img $(OUT_DIR)/home/user/. ::/home/user
+actions.21 = run $(MCOPY) -s -i build/efiboot.img $(OUT_DIR)/var/log/. ::/var/log
+
+[target:iso]
+type = object
+compiler = clang-app
+group = UEFI/Images
+description = Build the El Torito ISO
+output_dir = build
+output = sexyos.iso
+depends = uefi-image
+actions.1 = remove build/iso_tree
+actions.2 = copytree $(OUT_DIR) build/iso_tree
+actions.3 = copy build/efiboot.img build/iso_tree/efi.img
+actions.4 = run $(XORRISO) -as mkisofs -iso-level 3 -V SEXYOS -eltorito-platform efi -e efi.img -no-emul-boot -o build/sexyos.iso build/iso_tree
+
+[target:uefi]
+type = group
+buttons = build
+group = UEFI
+description = Build UEFI images
+members = iso
+
+[group:UEFI]
+description = UEFI filesystem and images
+
+[group:UEFI/Boot]
+description = UEFI loader and kernel
+
+[group:UEFI/Ring3]
+description = Ring-3 libraries and applications
+
+[group:UEFI/Apps]
+description = Ring-3 applications
+
+[group:UEFI/Images]
+description = ESP disk and ISO images
+

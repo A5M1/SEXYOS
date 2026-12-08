@@ -1,0 +1,202 @@
+[target:bios-mbr-elf]
+type = executable
+compiler = clang-mbr
+group = BIOS/Boot
+description = BIOS MBR ELF
+output_dir = $(BIOS_DIR)
+output = mbr.elf
+sources = $(SRC_BOOT_BIOS)/mbr.asm
+
+[target:bios-mbr-bin]
+type = object
+compiler = clang-mbr
+group = BIOS/Boot
+description = BIOS MBR binary
+output_dir = $(BIOS_DIR)
+output = mbr.bin
+depends = bios-mbr-elf
+actions.1 = run $(OBJCOPY) -O binary $(BIOS_DIR)/mbr.elf $(BIOS_DIR)/mbr.bin
+
+[target:bios-stage2-elf]
+type = executable
+compiler = clang-stage2
+group = BIOS/Boot
+description = BIOS stage2 ELF
+output_dir = $(BIOS_DIR)
+output = stage2.elf
+sources = $(SRC_BOOT_BIOS)/stage2.asm
+
+[target:bios-stage2-bin]
+type = object
+compiler = clang-stage2
+group = BIOS/Boot
+description = BIOS stage2 binary
+output_dir = $(BIOS_DIR)
+output = stage2.bin
+depends = bios-stage2-elf
+actions.1 = run $(OBJCOPY) -O binary $(BIOS_DIR)/stage2.elf $(BIOS_DIR)/stage2.bin
+
+[target:bios-kernel-elf]
+type = executable
+compiler = clang-bios
+group = BIOS/Kernel
+description = BIOS kernel ELF
+output_dir = $(BIOS_DIR)
+output = bios_kernel.elf
+sources = $(KERNEL_BIOS) $(BIOS_KERNEL_ASM)
+include_dirs = $(INCLUDE)
+
+[target:bios-kernel-bin]
+type = object
+compiler = clang-bios
+group = BIOS/Kernel
+description = BIOS kernel binary
+output_dir = $(BIOS_DIR)
+output = bios_kernel.bin
+depends = bios-kernel-elf
+actions.1 = run $(OBJCOPY) -O binary $(BIOS_DIR)/bios_kernel.elf $(BIOS_DIR)/bios_kernel.bin
+
+[target:bios-libc]
+type = shared
+compiler = clang-elf
+group = BIOS/Libraries
+description = BIOS Ring-3 C library
+patch = $(ELF_PATCH)
+output_dir = $(BIOS_DIR)
+output = libc.so
+sources = $(LIBC_SOURCES) $(SRC_HAL)/mem.asm $(USYSCALL_ASM)
+include_dirs = $(INCLUDE)
+
+[target:bios-os]
+type = shared
+compiler = clang-elf
+group = BIOS/Libraries
+description = BIOS OS service library
+patch = $(ELF_PATCH)
+output_dir = $(BIOS_DIR)
+output = os.so
+sources = $(OS_SOURCES) $(SERIAL_ASM)
+include_dirs = $(INCLUDE)
+
+[target:bios-hid]
+type = shared
+compiler = clang-elf
+group = BIOS/Libraries
+description = BIOS HID library
+patch = $(ELF_PATCH)
+output_dir = $(BIOS_DIR)
+output = hid.so
+sources = $(HID_SOURCES) $(SRC_HAL)/cpu.asm $(SERIAL_ASM)
+include_dirs = $(INCLUDE)
+
+[target:bios-gfx]
+type = shared
+compiler = clang-elf
+group = BIOS/Libraries
+description = BIOS 3dfx graphics library
+patch = $(ELF_PATCH)
+output_dir = $(BIOS_DIR)
+output = 3dfx.so
+sources = $(GFX_SOURCES) $(GFX_ASM)
+include_dirs = $(INCLUDE)
+
+[target:bios-ui]
+type = shared
+compiler = clang-elf
+group = BIOS/Libraries
+description = BIOS UI library
+patch = $(ELF_PATCH)
+output_dir = $(BIOS_DIR)
+output = ui.so
+sources = $(UI_SOURCES)
+include_dirs = $(INCLUDE)
+
+[target:bios-app-%]
+type = object
+compiler = clang-app
+group = BIOS/Apps
+description = BIOS Ring-3 application
+each = $(SRC)/apps/%.c
+output_dir = $(BIOS_DIR)/apps
+output = %.sexe
+depends = app-%
+actions.1 = copy $(OUT_DIR)/bin/%.sexe $(BIOS_DIR)/apps/%.sexe
+
+[target:bios-apps]
+type = group
+buttons = build
+group = BIOS
+description = Build every BIOS application
+members = bios-app-*
+
+[target:bios-fat]
+type = object
+compiler = clang-app
+group = BIOS/Images
+description = BIOS FAT test volume
+output_dir = $(BIOS_DIR)
+output = fat.img
+depends = bios-apps bios-libc bios-os bios-hid bios-gfx bios-ui
+actions.1 = truncate $(BIOS_DIR)/fat.img 16777216
+actions.2 = run $(MFORMAT) -i $(BIOS_DIR)/fat.img -v SEXYOS ::
+actions.3 = run $(MCOPY) -i $(BIOS_DIR)/fat.img $(SRC)/boot/bios/hello.txt ::/HELLO.TXT
+actions.4 = write $(BIOS_DIR)/os-release "NAME=SexyOS"
+actions.5 = append $(BIOS_DIR)/os-release "ID=sexyos"
+actions.6 = append $(BIOS_DIR)/os-release "VERSION=$VERSION"
+actions.7 = write $(BIOS_DIR)/hostname "sexyos"
+actions.8 = write $(BIOS_DIR)/motd "Welcome to SexyOS."
+actions.9 = write $(BIOS_DIR)/desktop.conf "Terminal|term.sexe|shell"
+actions.10 = append $(BIOS_DIR)/desktop.conf "Pong|pong.sexe|pong"
+actions.11 = append $(BIOS_DIR)/desktop.conf "Mouse|mouse.sexe|mouse"
+actions.12 = append $(BIOS_DIR)/desktop.conf "Random|rand.sexe|system"
+actions.13 = append $(BIOS_DIR)/desktop.conf "Sysinfo|sexyfetch.sexe|system"
+actions.14 = run $(MCOPY) -i $(BIOS_DIR)/fat.img $(BIOS_DIR)/os-release ::/os-release
+actions.15 = run $(MCOPY) -i $(BIOS_DIR)/fat.img $(BIOS_DIR)/hostname ::/hostname
+actions.16 = run $(MCOPY) -i $(BIOS_DIR)/fat.img $(BIOS_DIR)/motd ::/motd
+actions.17 = run $(MCOPY) -i $(BIOS_DIR)/fat.img $(BIOS_DIR)/desktop.conf ::/desktop.conf
+actions.18 = run $(MCOPY) -s -i $(BIOS_DIR)/fat.img $(BIOS_DIR)/apps/. ::/
+actions.19 = run $(MCOPY) -i $(BIOS_DIR)/fat.img $(BIOS_DIR)/libc.so ::/libc.so
+actions.20 = run $(MCOPY) -i $(BIOS_DIR)/fat.img $(BIOS_DIR)/os.so ::/os.so
+actions.21 = run $(MCOPY) -i $(BIOS_DIR)/fat.img $(BIOS_DIR)/hid.so ::/hid.so
+actions.22 = run $(MCOPY) -i $(BIOS_DIR)/fat.img $(BIOS_DIR)/3dfx.so ::/3dfx.so
+actions.23 = run $(MCOPY) -i $(BIOS_DIR)/fat.img $(BIOS_DIR)/ui.so ::/ui.so
+
+[target:bios-img]
+type = object
+compiler = clang-app
+group = BIOS/Images
+description = BIOS MBR disk image
+output_dir = build
+output = mbr.img
+depends = bios-mbr-bin bios-stage2-bin bios-kernel-bin bios-fat
+actions.1 = truncate build/mbr.img 17825792
+actions.2 = embed build/mbr.img $(BIOS_DIR)/mbr.bin 0
+actions.3 = embed build/mbr.img $(BIOS_DIR)/stage2.bin 512
+actions.4 = embed build/mbr.img $(BIOS_DIR)/bios_kernel.bin 8704
+actions.5 = embed build/mbr.img $(BIOS_DIR)/fat.img 1048576
+
+[target:bios]
+type = group
+buttons = build
+group = BIOS
+description = Build legacy BIOS images
+members = bios-img
+
+[group:BIOS]
+description = Legacy BIOS images
+
+[group:BIOS/Boot]
+description = MBR and stage2 chain
+
+[group:BIOS/Kernel]
+description = Native BIOS kernel
+
+[group:BIOS/Libraries]
+description = BIOS Ring-3 libraries
+
+[group:BIOS/Apps]
+description = BIOS applications
+
+[group:BIOS/Images]
+description = BIOS disk images
+
