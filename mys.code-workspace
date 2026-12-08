@@ -18,8 +18,7 @@
 			"**/build": true
 		},
 		"files.associations": {
-			"BOB.nfo": "ini",
-			"BOB*.nfo": "ini"
+			"BOB.nfo": "bob"
 		}
 	}
 }
