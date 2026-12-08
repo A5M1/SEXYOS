@@ -1,6 +1,7 @@
+bob
 [general]
 name = mys
-version = 0.1.16
+version = 0.1.18
 description = SexyOS native build
 build_dir = $(OBJ_DIR)
 source_dir = .

@@ -1,3 +1,4 @@
+bob
 [vars]
 BIOS_DIR = build/bios
 BIOS_FAT_IMG = $(BIOS_DIR)/fat.img

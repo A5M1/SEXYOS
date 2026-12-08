@@ -1,3 +1,4 @@
+bob
 [vars]
 KERNEL_CORE = $(SRC)/kernel/*.c $(SRC)/hid/*.c $(SRC)/compat/*.c $(SRC)/crypto/*.c
 LIBC_SOURCES = $(SRC)/libc/*.c

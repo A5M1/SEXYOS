@@ -1,3 +1,4 @@
+bob
 [vars]
 IMAGE_DIR = build
 UEFI_IMG = $(IMAGE_DIR)/sexyos.img

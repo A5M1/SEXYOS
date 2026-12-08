@@ -1,3 +1,4 @@
+bob
 [assert]
 exists = src scripts BOB.nfo .bobenv
 var = MSYS LLVM

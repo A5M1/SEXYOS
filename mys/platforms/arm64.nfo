@@ -1,3 +1,4 @@
+bob
 [vars]
 ARM_DIR = build/arm64
 ARM_ASM = $(SRC)/hal/arm64/*.S
