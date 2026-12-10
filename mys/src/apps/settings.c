@@ -7,7 +7,6 @@
 #include "lp/lp.h"
 #include "lp/resource.h"
 
-
 LP_APP_RESOURCE("Settings", "settings.bmp", 640, 380);
 
 static int inside(int x, int y, int rx, int ry, int rw, int rh) {

@@ -5,14 +5,14 @@
 #ifndef SEXYOS_KPLATFORM_H
 #define SEXYOS_KPLATFORM_H
 
-#include "lp/types.h"
 #include "lp/gfx.h"
+#include "lp/types.h"
 
 typedef struct {
-    UINT8 usage;
-    UINT8 modifiers;
-    CHAR16 unicode;
-    UINT16 scancode;
+	UINT8 usage;
+	UINT8 modifiers;
+	CHAR16 unicode;
+	UINT16 scancode;
 } KPlatformKey;
 
 void kplatform_init(void);

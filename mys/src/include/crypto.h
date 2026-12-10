@@ -8,9 +8,9 @@
 #include "lp/types.h"
 
 typedef struct {
-    UINT32 state[16];
-    UINT8  block[64];
-    UINTN  idx;
+	UINT32 state[16];
+	UINT8 block[64];
+	UINTN idx;
 } EfiCsprng;
 
 void EfiCsprngInit(EfiCsprng *rng);

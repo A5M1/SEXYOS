@@ -7,9 +7,9 @@
 
 #include "lp/types.h"
 
-LP_API void   pmm_init(void);
-LP_API void  *pmm_alloc_pages(UINTN pages);
-LP_API void   pmm_free_pages(void *addr, UINTN pages);
-LP_API UINTN  pmm_free_page_count(void);
+LP_API void pmm_init(void);
+LP_API void *pmm_alloc_pages(UINTN pages);
+LP_API void pmm_free_pages(void *addr, UINTN pages);
+LP_API UINTN pmm_free_page_count(void);
 
 #endif

@@ -8,11 +8,11 @@
 #include "lp/types.h"
 
 typedef struct {
-    UINT64 pixels;
-    UINT32 width;
-    UINT32 height;
-    UINT32 stride;
-    UINT32 reserved;
+	UINT64 pixels;
+	UINT32 width;
+	UINT32 height;
+	UINT32 stride;
+	UINT32 reserved;
 } SurfaceInfo;
 
 #endif

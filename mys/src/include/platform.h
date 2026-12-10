@@ -8,29 +8,29 @@
 #include "lp/types.h"
 
 typedef struct {
-    UINT64 base;
-    UINT64 size;
-    UINT32 type;
-    UINT32 acpi;
+	UINT64 base;
+	UINT64 size;
+	UINT32 type;
+	UINT32 acpi;
 } PlatformMemEntry;
 
 #define PLATFORM_MEM_USABLE 1
 
 typedef struct {
-    UINT64 base;
-    UINT32 width;
-    UINT32 height;
-    UINT32 stride;
-    UINT32 bpp;
+	UINT64 base;
+	UINT32 width;
+	UINT32 height;
+	UINT32 stride;
+	UINT32 bpp;
 } PlatformFbInfo;
 
 typedef struct {
-    int year;
-    int month;
-    int day;
-    int hour;
-    int minute;
-    int second;
+	int year;
+	int month;
+	int day;
+	int hour;
+	int minute;
+	int second;
 } PlatformTime;
 
 void platform_init(void);
