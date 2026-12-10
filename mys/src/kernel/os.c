@@ -993,27 +993,18 @@ static int gAppDllsLoaded;
 static void ensure_app_dlls(void)
 {
     void (USER_API *os_init)(void*, void*);
-    void (USER_API *hid_start)(void*);
-    void (USER_API *hid_mouse_start)(void);
 
     if (gAppDllsLoaded) return;
     gAppDllsLoaded = 1;
 
     if (load_shared_object(L"\\EFI\\OS\\libc.so") != 0) print(L"libc.so not found\n");
     if (load_shared_object(L"\\EFI\\OS\\os.so") != 0)   print(L"os.so not found\n");
-    if (load_shared_object(L"\\EFI\\OS\\hid.so") != 0)  print(L"hid.so not found\n");
     if (load_shared_object(L"\\EFI\\OS\\3dfx.so") != 0) print(L"3dfx.so not found\n");
     if (load_shared_object(L"\\EFI\\OS\\ui.so") != 0)   print(L"ui.so not found\n");
 
     os_init = resolve_symbol("os_init");
     klog_hex("[dll] os_init ", (UINT64)(UINTN)os_init);
     if (os_init) os_init(gST, gImageHandle);
-    hid_start = resolve_symbol("hid_init");
-    klog_hex("[dll] hid_init ", (UINT64)(UINTN)hid_start);
-    if (hid_start) hid_start(gST);
-    hid_mouse_start = resolve_symbol("hid_mouse_init");
-    klog_hex("[dll] hid_mouse_init ", (UINT64)(UINTN)hid_mouse_start);
-    if (gST && hid_mouse_start) hid_mouse_start();
 }
 
 static void normalize_fs_path(CHAR16 *path)
@@ -1224,7 +1215,12 @@ static int task_create(void (*entry)(void *), void *arg)
     sp = task_push(sp, 0);
     sp = task_push(sp, 0);
 
-    id = gTaskCount++;
+    for (id = 1; id < gTaskCount; ++id)
+        if (gTasks[id].state == 3) break;
+    if (id == gTaskCount) {
+        if (gTaskCount >= MAX_TASKS) return -1;
+        ++gTaskCount;
+    }
     gTasks[id].sp = (UINT64)(UINTN)sp;
     gTasks[id].state = 1;
     gTasks[id].cr3 = 0;
@@ -1255,7 +1251,22 @@ static int task_pick_next(int from)
     int i;
     for (i = 1; i <= gTaskCount; ++i) {
         int idx = (from + i) % gTaskCount;
-        if (gTasks[idx].state == 1 || gTasks[idx].state == 2) return idx;
+        if (gTasks[idx].state != 1 && gTasks[idx].state != 2) continue;
+        if (gTasks[idx].proc && ((Process*)gTasks[idx].proc)->state == 0) continue;
+        return idx;
+    }
+    return -1;
+}
+
+int kernel_kill_process_task(void *p)
+{
+    int i;
+    for (i = 0; i < gTaskCount; ++i) {
+        if (gTasks[i].proc == p) {
+            gTasks[i].state = 3;
+            gTasks[i].proc = 0;
+            return 0;
+        }
     }
     return -1;
 }
@@ -1273,6 +1284,7 @@ void task_exit(void)
     task_apply_gfx(&gTasks[next]);
     task_apply_cpu(&gTasks[next]);
     task_switch(&gTasks[prev < 0 ? 0 : prev].sp, gTasks[next].sp);
+    process_reap();
     for (;;) cpu_idle();
 }
 
@@ -1291,6 +1303,7 @@ static void task_yield(void)
     task_apply_gfx(&gTasks[next]);
     task_apply_cpu(&gTasks[next]);
     task_switch(&gTasks[prev].sp, gTasks[next].sp);
+    process_reap();
 }
 
 LP_API void kernel_yield(void)
@@ -1368,6 +1381,7 @@ EFI_STATUS EFIAPI efi_main(EFI_HANDLE ImageHandle, EFI_SYSTEM_TABLE *SystemTable
 
     serial_write("kernel: hid init\r\n");
     hid_init(gST);
+    if (gST) hid_mouse_init();
 
     klog_hex("[boot] fw cs=", (UINT64)cpu_read_cs());
     klog_hex("[boot] fw ss=", (UINT64)cpu_read_ss());

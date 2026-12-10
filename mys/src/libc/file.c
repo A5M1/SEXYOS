@@ -57,18 +57,26 @@ UINTN get_file_size(void *handle)
 
 UINTN read_file(void *handle, void *buffer, UINTN size)
 {
-    ssize_t n;
+    UINTN total = 0;
     if (!handle) return 0;
-    n = read((int)(INTN)handle, buffer, size);
-    return n < 0 ? 0 : (UINTN)n;
+    while (total < size) {
+        ssize_t n = read((int)(INTN)handle, (UINT8*)buffer + total, size - total);
+        if (n <= 0) break;
+        total += (UINTN)n;
+    }
+    return total;
 }
 
 UINTN write_file(void *handle, const void *buffer, UINTN size)
 {
-    ssize_t n;
+    UINTN total = 0;
     if (!handle) return 0;
-    n = write((int)(INTN)handle, buffer, size);
-    return n < 0 ? 0 : (UINTN)n;
+    while (total < size) {
+        ssize_t n = write((int)(INTN)handle, (const UINT8*)buffer + total, size - total);
+        if (n <= 0) break;
+        total += (UINTN)n;
+    }
+    return total;
 }
 
 void close_file(void *handle)

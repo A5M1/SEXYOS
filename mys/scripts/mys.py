@@ -50,6 +50,7 @@ IMAGE_DIRS = [
     "/EFI/BOOT",
     "/EFI/OS",
     "/bin",
+    "/icons",
     "/etc",
     "/home",
     "/home/user",
@@ -160,6 +161,8 @@ OS_SOURCES = discover(["src/os"], {".c"})
 HID_SOURCES = discover(["src/hid"], {".c"})
 GFX_SOURCES = discover(["src/drivers/gfx"], {".c"})
 UI_SOURCES = discover(["src/ui"], {".c"})
+USER_GFX_SOURCES = [ROOT / "src" / "user" / "gfx.c"]
+GFX_APP_SOURCES = discover(["src/gfxapps"], {".c"})
 KERNEL_ASM = discover(["src/hal"], {".asm"})
 UEFI_ENTRY_ASM = discover(["src/boot/uefi"], {".asm"})
 ELF_ASM = discover(["src/hal", "src/hal/elf", "src/drivers/gfx"], {".asm"})
@@ -345,6 +348,7 @@ def _populate_filesystem(
     )
     _mcopy_files(mcopy, str(path), ESP / "EFI" / "OS", "/EFI/OS")
     _mcopy_files(mcopy, str(path), ESP / "bin", "/bin")
+    _mcopy_files(mcopy, str(path), ESP / "icons", "/icons")
     _mcopy_files(mcopy, str(path), ESP / "etc", "/etc")
     _mcopy_files(mcopy, str(path), ESP / "home" / "user", "/home/user")
     _mcopy_files(mcopy, str(path), ESP / "var" / "log", "/var/log")
@@ -379,6 +383,7 @@ def build(clean: bool = False) -> None:
         ESP / "EFI" / "BOOT",
         ESP / "EFI" / "OS",
         ESP / "bin",
+        ESP / "icons",
         ESP / "etc",
         ESP / "home" / "user",
         ESP / "var" / "log",
@@ -393,6 +398,9 @@ def build(clean: bool = False) -> None:
 
     for stale in (ESP / "bin").glob("*.elf"):
         stale.unlink()
+
+    for icon in sorted((ROOT / "src" / "icons").glob("*.bmp")):
+        shutil.copyfile(icon, ESP / "icons" / icon.name)
 
     write_text(
         ESP / "etc" / "os-release",
@@ -411,8 +419,8 @@ def build(clean: bool = False) -> None:
             "Terminal|term.sexe|shell",
             "Pong|pong.sexe|pong",
             "Mouse|mouse.sexe|mouse",
-            "Random|rand.sexe|system",
-            "Sysinfo|sexyfetch.sexe|system",
+            "Sysinfo|sysinfo.sexe|system",
+            "Settings|settings.sexe|settings",
         ],
     )
     write_text(ESP / "home" / "user" / "README", "Your home directory.")
@@ -481,6 +489,14 @@ def build(clean: bool = False) -> None:
     link_so(ld_lld, ESP / "EFI" / "OS" / "3dfx.so",
             [*gfx_objs, asm_elf["gfx_sysv"]])
 
+    user_gfx_objs: list[Path] = []
+    for source in USER_GFX_SOURCES:
+        out = OBJ / "elf" / f"user_{source.stem}.o"
+        compile_elf_pic(clang, source, out)
+        user_gfx_objs.append(out)
+    link_so(ld_lld, ESP / "EFI" / "OS" / "libgfx.so",
+            [asm_elf["gfx_sysv"], asm_elf["usyscall"], *user_gfx_objs])
+
     ui_objs: list[Path] = []
     for source in UI_SOURCES:
         out = OBJ / "elf" / f"ui_{source.stem}.o"
@@ -509,6 +525,20 @@ def build(clean: bool = False) -> None:
         compile_elf_pic(clang, app, out_obj)
         link_elf_app(ld_lld, "_start", out_exe,
                      [app_start, asm_elf["mem_sysv"], usyscall_obj, *libc_objs, out_obj])
+
+    for app in sorted(GFX_APP_SOURCES, key=lambda p: p.name):
+        out_obj = OBJ / "apps" / f"{app.stem}.o"
+        out_exe = ESP / "bin" / f"{app.stem}.sexe"
+        compile_elf_pic(clang, app, out_obj)
+        link_elf_app(ld_lld, "_start", out_exe,
+                     [app_start, asm_elf["mem_sysv"], usyscall_obj,
+                      asm_elf["gfx_sysv"], *user_gfx_objs, *libc_objs, out_obj])
+
+    gfxtest_obj = OBJ / "apps" / "gfxtest.o"
+    compile_elf_pic(clang, ROOT / "src" / "user" / "gfxtest.c", gfxtest_obj)
+    link_elf_app(ld_lld, "_start", ESP / "bin" / "gfxtest.sexe",
+                 [app_start, asm_elf["mem_sysv"], usyscall_obj,
+                  asm_elf["gfx_sysv"], *user_gfx_objs, gfxtest_obj])
 
     mformat = find_tool(
         "MFORMAT",
@@ -573,6 +603,7 @@ def build(clean: bool = False) -> None:
         )
         _mcopy_files(mcopy, partition, ESP / "EFI" / "OS", "/EFI/OS")
         _mcopy_files(mcopy, partition, ESP / "bin", "/bin")
+        _mcopy_files(mcopy, partition, ESP / "icons", "/icons")
         _mcopy_files(mcopy, partition, ESP / "etc", "/etc")
         _mcopy_files(mcopy, partition, ESP / "home" / "user", "/home/user")
         _mcopy_files(mcopy, partition, ESP / "var" / "log", "/var/log")
@@ -690,6 +721,15 @@ def build_user_apps(clang: str, ld_lld: str, dest: Path) -> list[Path]:
                       *libc_objs, obj])
         built.append(exe)
 
+    for app in sorted(GFX_APP_SOURCES, key=lambda p: p.name):
+        obj = OBJ / "apps" / f"{app.stem}.o"
+        exe = dest / f"{app.stem}.sexe"
+        compile_elf_pic(clang, app, obj)
+        link_elf_app(ld_lld, "_start", exe,
+                     [asm_elf["app_start"], asm_elf["mem_sysv"], asm_elf["usyscall"],
+                      *libc_objs, obj])
+        built.append(exe)
+
     def link_shared(name: str, sources: list[Path], asm_names: list[str]) -> None:
         """link_shared."""
         objs: list[Path] = []
@@ -785,8 +825,9 @@ def build_bios(clang: str, ld_lld: str, objcopy: str) -> None:
             run_tool(mcopy, ["-i", str(fat_img), str(data), f"::/{name}"])
         bios_etc = {
             "desktop.conf": "Terminal|term.sexe|shell\nPong|pong.sexe|pong\n"
-                            "Mouse|mouse.sexe|mouse\nRandom|rand.sexe|system\n"
-                            "Sysinfo|sexyfetch.sexe|system\n",
+                            "Mouse|mouse.sexe|mouse\n"
+                            "Sysinfo|sysinfo.sexe|system\n"
+                            "Settings|settings.sexe|settings\n",
             "hostname": "sexyos\n",
             "os-release": "NAME=SexyOS\nID=sexyos\nVERSION=0.1\n",
             "motd": "Welcome to SexyOS.\n",
@@ -797,6 +838,8 @@ def build_bios(clang: str, ld_lld: str, objcopy: str) -> None:
             run_tool(mcopy, ["-i", str(fat_img), str(path), f"::/{name}"])
         for app in build_user_apps(clang, ld_lld, out / "apps"):
             run_tool(mcopy, ["-i", str(fat_img), str(app), f"::/{app.name}"])
+        for icon in sorted((ROOT / "src" / "icons").glob("*.bmp")):
+            run_tool(mcopy, ["-i", str(fat_img), str(icon), f"::/{icon.name}"])
         fat_data = fat_img.read_bytes()
     else:
         warn("mtools not found; BIOS FAT test volume skipped")
@@ -1273,7 +1316,7 @@ def cmd_run(args: argparse.Namespace) -> int:
     log = BUILD / "serial.log"
     log.unlink(missing_ok=True)
     if args.gui:
-        qemu_args += ["-display", "gtk,zoom-to-fit=on"]
+        qemu_args += ["-display", "gtk,zoom-to-fit=on,grab-on-hover=on"]
     else:
         qemu_args += ["-display", "none"]
     qemu_args += serial_args(log, args.serial_tcp)

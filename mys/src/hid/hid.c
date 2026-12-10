@@ -126,7 +126,11 @@ static void ps2_mouse_init(void)
     gAccX = gAccY = 0;
     gButtons = gReportedButtons = 0;
     gPs2Ready = 1;
-    serial_write("[hid] ps2 mouse ready\n");
+    serial_write("[hid] ps2 mouse ready id=");
+    hid_hex(id);
+    serial_write(" len=");
+    hid_hex((UINT64)gPacketLen);
+    serial_write("\n");
 }
 
 static void ps2_mouse_poll(void)

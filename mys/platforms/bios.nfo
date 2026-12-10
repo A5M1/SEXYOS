@@ -86,17 +86,6 @@ output = os.so
 sources = $(OS_SOURCES)
 include_dirs = $(INCLUDE)
 
-[target:bios-hid]
-type = shared
-compiler = clang-elf
-group = BIOS/Libraries
-description = BIOS HID library
-patch = $(ELF_PATCH)
-output_dir = $(BIOS_DIR)
-output = hid.so
-sources = $(HID_SOURCES) $(PORT_ASM)
-include_dirs = $(INCLUDE)
-
 [target:bios-gfx]
 type = shared
 compiler = clang-elf
@@ -130,12 +119,24 @@ output = %.sexe
 depends = app-%
 actions.1 = copy $(OUT_DIR)/bin/%.sexe $(BIOS_DIR)/apps/%.sexe
 
+[target:bios-gfxapp-%]
+type = executable
+compiler = clang-app
+group = BIOS/Apps
+description = BIOS surface graphics application
+patch = $(ELF_PATCH)
+each = $(SRC_GFXAPPS)/%.c
+output_dir = $(BIOS_DIR)/apps
+output = %.sexe
+sources = $(SRC_GFXAPPS)/%.c $(ELF_APP_ASM) $(LIBC_SOURCES)
+include_dirs = $(INCLUDE)
+
 [target:bios-apps]
 type = group
 buttons = build
 group = BIOS
 description = Build every BIOS application
-members = bios-app-*
+members = bios-app-* bios-gfxapp-*
 
 [target:bios-fat]
 type = object
@@ -144,30 +145,30 @@ group = BIOS/Images
 description = BIOS FAT test volume
 output_dir = $(BIOS_DIR)
 output = fat.img
-depends = bios-apps bios-libc bios-os bios-hid bios-gfx bios-ui
+depends = bios-apps bios-libc bios-os bios-gfx bios-ui
 actions.1 = truncate $(BIOS_DIR)/fat.img 16777216
 actions.2 = run $(MFORMAT) -i $(BIOS_DIR)/fat.img -v SEXYOS ::
-actions.3 = run $(MCOPY) -i $(BIOS_DIR)/fat.img $(SRC)/boot/bios/hello.txt ::/HELLO.TXT
-actions.4 = write $(BIOS_DIR)/os-release "NAME=SexyOS"
-actions.5 = append $(BIOS_DIR)/os-release "ID=sexyos"
-actions.6 = append $(BIOS_DIR)/os-release "VERSION=$VERSION"
-actions.7 = write $(BIOS_DIR)/hostname "sexyos"
-actions.8 = write $(BIOS_DIR)/motd "Welcome to SexyOS."
-actions.9 = write $(BIOS_DIR)/desktop.conf "Terminal|term.sexe|shell"
-actions.10 = append $(BIOS_DIR)/desktop.conf "Pong|pong.sexe|pong"
-actions.11 = append $(BIOS_DIR)/desktop.conf "Mouse|mouse.sexe|mouse"
-actions.12 = append $(BIOS_DIR)/desktop.conf "Random|rand.sexe|system"
-actions.13 = append $(BIOS_DIR)/desktop.conf "Sysinfo|sexyfetch.sexe|system"
-actions.14 = run $(MCOPY) -i $(BIOS_DIR)/fat.img $(BIOS_DIR)/os-release ::/os-release
-actions.15 = run $(MCOPY) -i $(BIOS_DIR)/fat.img $(BIOS_DIR)/hostname ::/hostname
-actions.16 = run $(MCOPY) -i $(BIOS_DIR)/fat.img $(BIOS_DIR)/motd ::/motd
-actions.17 = run $(MCOPY) -i $(BIOS_DIR)/fat.img $(BIOS_DIR)/desktop.conf ::/desktop.conf
-actions.18 = run $(MCOPY) -s -i $(BIOS_DIR)/fat.img $(BIOS_DIR)/apps/. ::/
-actions.19 = run $(MCOPY) -i $(BIOS_DIR)/fat.img $(BIOS_DIR)/libc.so ::/libc.so
-actions.20 = run $(MCOPY) -i $(BIOS_DIR)/fat.img $(BIOS_DIR)/os.so ::/os.so
-actions.21 = run $(MCOPY) -i $(BIOS_DIR)/fat.img $(BIOS_DIR)/hid.so ::/hid.so
-actions.22 = run $(MCOPY) -i $(BIOS_DIR)/fat.img $(BIOS_DIR)/3dfx.so ::/3dfx.so
-actions.23 = run $(MCOPY) -i $(BIOS_DIR)/fat.img $(BIOS_DIR)/ui.so ::/ui.so
+actions.3 = run $(MCOPY) -s -i $(BIOS_DIR)/fat.img $(SRC)/icons/. ::/
+actions.4 = run $(MCOPY) -i $(BIOS_DIR)/fat.img $(SRC)/boot/bios/hello.txt ::/HELLO.TXT
+actions.5 = write $(BIOS_DIR)/os-release "NAME=SexyOS"
+actions.6 = append $(BIOS_DIR)/os-release "ID=sexyos"
+actions.7 = append $(BIOS_DIR)/os-release "VERSION=$VERSION"
+actions.8 = write $(BIOS_DIR)/hostname "sexyos"
+actions.9 = write $(BIOS_DIR)/motd "Welcome to SexyOS."
+actions.10 = write $(BIOS_DIR)/desktop.conf "Terminal|term.sexe|shell"
+actions.11 = append $(BIOS_DIR)/desktop.conf "Pong|pong.sexe|pong"
+actions.12 = append $(BIOS_DIR)/desktop.conf "Mouse|mouse.sexe|mouse"
+actions.13 = append $(BIOS_DIR)/desktop.conf "Sysinfo|sysinfo.sexe|system"
+actions.14 = append $(BIOS_DIR)/desktop.conf "Settings|settings.sexe|settings"
+actions.15 = run $(MCOPY) -i $(BIOS_DIR)/fat.img $(BIOS_DIR)/os-release ::/os-release
+actions.16 = run $(MCOPY) -i $(BIOS_DIR)/fat.img $(BIOS_DIR)/hostname ::/hostname
+actions.17 = run $(MCOPY) -i $(BIOS_DIR)/fat.img $(BIOS_DIR)/motd ::/motd
+actions.18 = run $(MCOPY) -i $(BIOS_DIR)/fat.img $(BIOS_DIR)/desktop.conf ::/desktop.conf
+actions.19 = run $(MCOPY) -s -i $(BIOS_DIR)/fat.img $(BIOS_DIR)/apps/. ::/
+actions.20 = run $(MCOPY) -i $(BIOS_DIR)/fat.img $(BIOS_DIR)/libc.so ::/libc.so
+actions.21 = run $(MCOPY) -i $(BIOS_DIR)/fat.img $(BIOS_DIR)/os.so ::/os.so
+actions.23 = run $(MCOPY) -i $(BIOS_DIR)/fat.img $(BIOS_DIR)/3dfx.so ::/3dfx.so
+actions.24 = run $(MCOPY) -i $(BIOS_DIR)/fat.img $(BIOS_DIR)/ui.so ::/ui.so
 
 [target:bios-img]
 type = object

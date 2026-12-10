@@ -3,7 +3,7 @@ bob
 exists = src scripts BOB.nfo .bobenv
 var = MSYS LLVM
 environment = 0
-target = all uefi bios arm64 qemu qemu-iso console
+target = all uefi bios arm64 qemu qemu-iso qemu-vars console
 
 [command:boot]
 run = build qemu release

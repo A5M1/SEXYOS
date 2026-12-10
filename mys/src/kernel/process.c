@@ -20,6 +20,9 @@ extern void kernel_task_exit(void);
 static Process gProcs[PROC_MAX];
 static int     gNextPid = 1;
 static Process *gCurrent;
+static Process *gZombie;
+
+extern int kernel_kill_process_task(void *p);
 
 static UINT64 random_u64(void)
 {
@@ -72,6 +75,51 @@ void process_set_exit(int code)
     if (gCurrent) gCurrent->exit_code = code;
 }
 
+void process_reap(void)
+{
+    if (gZombie) {
+        process_destroy(gZombie);
+        gZombie = 0;
+    }
+}
+
+int process_list(ProcessInfo *out, int max)
+{
+    int i, n = 0;
+    if (!out || max <= 0) return 0;
+    for (i = 0; i < PROC_MAX && n < max; ++i) {
+        int j;
+        UINTN pages = 0;
+        if (gProcs[i].state == 0) continue;
+        out[n].pid = gProcs[i].pid;
+        out[n].state = gProcs[i].state;
+        for (j = 0; j < gProcs[i].region_count; ++j)
+            pages += gProcs[i].regions[j].pages;
+        if (gProcs[i].image_size)
+            pages += (gProcs[i].image_size + 4095) / 4096;
+        out[n].pages = pages;
+        for (j = 0; j < 31 && gProcs[i].name[j]; ++j)
+            out[n].name[j] = gProcs[i].name[j];
+        out[n].name[j] = 0;
+        ++n;
+    }
+    return n;
+}
+
+int process_kill(int pid)
+{
+    int i;
+    for (i = 0; i < PROC_MAX; ++i) {
+        if (gProcs[i].state != 0 && gProcs[i].pid == pid) {
+            if (&gProcs[i] == gCurrent) return -1;
+            kernel_kill_process_task(&gProcs[i]);
+            process_destroy(&gProcs[i]);
+            return 0;
+        }
+    }
+    return -1;
+}
+
 int process_wait(Process *p)
 {
     if (!p) return -1;
@@ -115,7 +163,8 @@ static int region_find(Process *p, UINT64 va, UINTN pages)
     return -1;
 }
 
-int process_map_region(Process *p, UINT64 va, UINT64 pa, UINTN pages, int flags)
+int process_map_region_ex(Process *p, UINT64 va, UINT64 pa,
+                          UINTN pages, int flags, int owned)
 {
     ProcessRegion *r;
 
@@ -128,7 +177,13 @@ int process_map_region(Process *p, UINT64 va, UINT64 pa, UINTN pages, int flags)
     r->pa = pa;
     r->pages = pages;
     r->flags = flags;
+    r->owned = owned;
     return 0;
+}
+
+int process_map_region(Process *p, UINT64 va, UINT64 pa, UINTN pages, int flags)
+{
+    return process_map_region_ex(p, va, pa, pages, flags, 1);
 }
 
 int process_unmap_region(Process *p, UINT64 va, UINTN pages)
@@ -140,7 +195,8 @@ int process_unmap_region(Process *p, UINT64 va, UINTN pages)
     if (i < 0) return -1;
     if (paging_unmap(p->cr3, va, (UINT64)pages * USER_PAGE_SIZE) != 0)
         return -1;
-    pmm_free_pages((void*)(UINTN)p->regions[i].pa, pages);
+    if (p->regions[i].owned)
+        pmm_free_pages((void*)(UINTN)p->regions[i].pa, pages);
     for (j = i; j + 1 < p->region_count; ++j)
         p->regions[j] = p->regions[j + 1];
     --p->region_count;
@@ -171,8 +227,10 @@ void process_destroy(Process *p)
     int i;
 
     if (!p) return;
-    for (i = 0; i < p->region_count; ++i)
-        pmm_free_pages((void*)(UINTN)p->regions[i].pa, p->regions[i].pages);
+    for (i = 0; i < p->region_count; ++i) {
+        if (p->regions[i].owned)
+            pmm_free_pages((void*)(UINTN)p->regions[i].pa, p->regions[i].pages);
+    }
     p->region_count = 0;
     handle_close_all(&p->handles);
     for (i = 0; i < PROC_MAX_FDS; ++i)
@@ -370,11 +428,17 @@ static Process *process_load(const CHAR16 *path)
     const Elf64_Ehdr *eh;
     void *stack;
     UINT64 ustack_va;
+    CHAR16 fixed[260];
+    UINTN i;
 
     p = process_create();
     if (!p) { serial_write("process: create failed\n"); return 0; }
 
-    data = kapi_load_file(path, &size);
+    for (i = 0; path[i] && i + 1 < 260; ++i)
+        fixed[i] = path[i] == L'/' ? L'\\' : path[i];
+    fixed[i] = 0;
+
+    data = kapi_load_file(fixed, &size);
     if (!data) { serial_write("process: load failed\n"); process_destroy(p); return 0; }
 
     eh = (const Elf64_Ehdr*)data;
@@ -386,6 +450,15 @@ static Process *process_load(const CHAR16 *path)
 
     p->image = data;
     p->image_size = size;
+    {
+        UINTN n = 0, start = 0, i;
+        for (i = 0; path[i]; ++i) {
+            if (path[i] == L'\\' || path[i] == L'/') start = i + 1;
+        }
+        for (i = start; path[i] && path[i] != L'.' && n + 1 < sizeof(p->name); ++i)
+            p->name[n++] = (char)(UINT8)path[i];
+        p->name[n] = 0;
+    }
 
     if (load_image(p, (const UINT8*)data, size, eh) != 0) {
         serial_write("process: load/map failed\n");
@@ -471,6 +544,7 @@ void process_task_entry(void *arg)
     serial_write("process: task returned\n");
     p->state = 3;
     process_set_current(0);
+    gZombie = p;
     kernel_task_exit();
 }
 
@@ -482,6 +556,17 @@ int process_spawn_task(const CHAR16 *path)
     id = kernel_spawn_process_task(p, p->cr3, p->kstack_top);
     if (id < 0) process_destroy(p);
     return id;
+}
+
+int process_spawn_window(const CHAR16 *path, int surface_id)
+{
+    Process *p = process_load(path);
+    int id;
+    if (!p) return -1;
+    p->window_id = surface_id;
+    id = kernel_spawn_process_task(p, p->cr3, p->kstack_top);
+    if (id < 0) { process_destroy(p); return -1; }
+    return p->pid;
 }
 
 void process_ring3_smoke(void)

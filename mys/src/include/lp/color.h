@@ -1,6 +1,6 @@
 /**
  * @file src/include/lp/color.h
- * @brief color module for SexyOS.
+ * @brief SexyOS color palette
  */
 #ifndef LP_COLOR_H
 #define LP_COLOR_H
@@ -13,40 +13,139 @@ typedef struct {
     UINT8 b;
 } RGB;
 
-#define RGB_BLACK     ((RGB){  0,   0,   0 })
-#define RGB_WHITE     ((RGB){255, 255, 255 })
-#define RGB_RED       ((RGB){255,   0,   0 })
-#define RGB_GREEN     ((RGB){  0, 255,   0 })
-#define RGB_BLUE      ((RGB){  0,   0, 255 })
+#define RGB_RGB(r, g, b) ((RGB){ (UINT8)(r), (UINT8)(g), (UINT8)(b) })
 
-#define RGB_DARK      ((RGB){  8,  12,  24 })
-#define RGB_BG        ((RGB){ 15,  23,  42 })
-#define RGB_ACCENT    ((RGB){ 34, 211, 238 })
-#define RGB_TEXT      ((RGB){236, 245, 255 })
-#define RGB_TEXT_DIM  ((RGB){148, 163, 184 })
-#define RGB_VERSION   ((RGB){ 71,  85, 105 })
+#define RGB_BLACK       RGB_RGB(0, 0, 0)
+#define RGB_WHITE       RGB_RGB(255, 255, 255)
+#define RGB_RED         RGB_RGB(255, 0, 0)
+#define RGB_GREEN       RGB_RGB(0, 255, 0)
+#define RGB_BLUE        RGB_RGB(0, 0, 255)
 
-#define RGB_UI_BG         ((RGB){ 10,  24,  38 })
-#define RGB_UI_BG2        ((RGB){ 14,  33,  52 })
-#define RGB_UI_PANEL      ((RGB){226, 232, 240 })
-#define RGB_UI_PANEL2     ((RGB){ 15,  23,  42 })
-#define RGB_UI_TITLE      ((RGB){ 71,  85, 105 })
-#define RGB_UI_TITLEACT   ((RGB){ 14, 116, 144 })
-#define RGB_UI_TEXT       ((RGB){248, 250, 252 })
-#define RGB_UI_TEXTDIM    ((RGB){ 30,  41,  59 })
-#define RGB_UI_ACCENT     ((RGB){ 34, 211, 238 })
-#define RGB_UI_RED        ((RGB){190,  24,  60 })
-#define RGB_UI_SHADOW     ((RGB){  2,   6,  14 })
-#define RGB_UI_BORDER     ((RGB){100, 116, 139 })
+#define RGB_GREY_0      RGB_RGB(0, 0, 0)
+#define RGB_GREY_5      RGB_RGB(5, 5, 5)
+#define RGB_GREY_10     RGB_RGB(10, 10, 10)
+#define RGB_GREY_15     RGB_RGB(15, 15, 15)
+#define RGB_GREY_20     RGB_RGB(20, 20, 20)
+#define RGB_GREY_25     RGB_RGB(25, 25, 25)
+#define RGB_GREY_30     RGB_RGB(30, 30, 30)
+#define RGB_GREY_40     RGB_RGB(40, 40, 40)
+#define RGB_GREY_50     RGB_RGB(50, 50, 50)
+#define RGB_GREY_60     RGB_RGB(60, 60, 60)
+#define RGB_GREY_70     RGB_RGB(70, 70, 70)
+#define RGB_GREY_80     RGB_RGB(80, 80, 80)
+#define RGB_GREY_90     RGB_RGB(90, 90, 90)
+#define RGB_GREY_100    RGB_RGB(100, 100, 100)
+#define RGB_GREY_120    RGB_RGB(120, 120, 120)
+#define RGB_GREY_140    RGB_RGB(140, 140, 140)
+#define RGB_GREY_160    RGB_RGB(160, 160, 160)
+#define RGB_GREY_180    RGB_RGB(180, 180, 180)
+#define RGB_GREY_200    RGB_RGB(200, 200, 200)
+#define RGB_GREY_220    RGB_RGB(220, 220, 220)
+#define RGB_GREY_235    RGB_RGB(235, 235, 235)
+#define RGB_GREY_245    RGB_RGB(245, 245, 245)
+#define RGB_GREY_250    RGB_RGB(250, 250, 250)
+#define RGB_GREY_255    RGB_RGB(255, 255, 255)
 
-#define RGB_DESK_APPBG    ((RGB){ 58,  68,  94 })
-#define RGB_DESK_APPBG2   ((RGB){ 22,  25,  33 })
-#define RGB_DESK_APPHEAD  ((RGB){ 46,  54,  76 })
-#define RGB_DESK_LABEL    ((RGB){225, 235, 255 })
-#define RGB_DESK_CLOSE    ((RGB){190,  90,  90 })
+#define RGB_RED_400     RGB_RGB(248, 113, 113)
+#define RGB_RED_500     RGB_RGB(239, 68, 68)
+#define RGB_RED_600     RGB_RGB(220, 38, 38)
+#define RGB_ORANGE_400  RGB_RGB(251, 146, 60)
+#define RGB_ORANGE_500  RGB_RGB(249, 115, 22)
+#define RGB_AMBER_400   RGB_RGB(251, 191, 36)
+#define RGB_AMBER_500   RGB_RGB(245, 158, 11)
+#define RGB_YELLOW_400  RGB_RGB(250, 204, 21)
+#define RGB_YELLOW_500  RGB_RGB(234, 179, 8)
+#define RGB_LIME_400    RGB_RGB(163, 230, 53)
+#define RGB_LIME_500    RGB_RGB(132, 204, 22)
+#define RGB_GREEN_400   RGB_RGB(74, 222, 128)
+#define RGB_GREEN_500   RGB_RGB(34, 197, 94)
+#define RGB_GREEN_600   RGB_RGB(22, 163, 74)
+#define RGB_TEAL_400    RGB_RGB(45, 212, 191)
+#define RGB_TEAL_500    RGB_RGB(20, 184, 166)
+#define RGB_CYAN_400    RGB_RGB(34, 211, 238)
+#define RGB_CYAN_500    RGB_RGB(6, 182, 212)
+#define RGB_SKY_400     RGB_RGB(56, 189, 248)
+#define RGB_SKY_500     RGB_RGB(14, 165, 233)
+#define RGB_BLUE_400    RGB_RGB(96, 165, 250)
+#define RGB_BLUE_500    RGB_RGB(59, 130, 246)
+#define RGB_BLUE_600    RGB_RGB(37, 99, 235)
+#define RGB_INDIGO_400  RGB_RGB(129, 140, 248)
+#define RGB_INDIGO_500  RGB_RGB(99, 102, 241)
+#define RGB_VIOLET_400  RGB_RGB(167, 139, 250)
+#define RGB_VIOLET_500  RGB_RGB(139, 92, 246)
+#define RGB_PURPLE_400  RGB_RGB(192, 132, 252)
+#define RGB_PURPLE_500  RGB_RGB(168, 85, 247)
+#define RGB_PINK_400    RGB_RGB(244, 114, 182)
+#define RGB_PINK_500    RGB_RGB(236, 72, 153)
+#define RGB_ROSE_400    RGB_RGB(251, 113, 133)
+#define RGB_ROSE_500    RGB_RGB(244, 63, 94)
 
-#define RGB_TERM_BG   ((RGB){ 10,  12,  18 })
-#define RGB_TERM_FG   ((RGB){200, 220, 200 })
-#define RGB_TERM_PROMPT ((RGB){110, 180, 255 })
+#define RGB_SUCCESS     RGB_GREEN_500
+#define RGB_WARNING     RGB_AMBER_500
+#define RGB_DANGER      RGB_RED_500
+#define RGB_INFO        RGB_SKY_500
+#define RGB_ACCENT      RGB_SKY_400
+
+#define RGB_DARK        RGB_GREY_10
+#define RGB_BG          RGB_GREY_5
+#define RGB_TEXT        RGB_GREY_245
+#define RGB_TEXT_DIM    RGB_GREY_140
+#define RGB_VERSION     RGB_GREY_80
+
+#define RGB_OLED_BG       RGB_GREY_0
+#define RGB_OLED_BG2      RGB_GREY_5
+#define RGB_OLED_PANEL    RGB_GREY_10
+#define RGB_OLED_PANEL2   RGB_GREY_15
+#define RGB_OLED_TITLE    RGB_GREY_20
+#define RGB_OLED_TITLEACT RGB_GREY_25
+#define RGB_OLED_BORDER   RGB_GREY_30
+#define RGB_OLED_TEXT     RGB_GREY_245
+#define RGB_OLED_DIM      RGB_GREY_120
+#define RGB_OLED_ACCENT   RGB_GREY_220
+#define RGB_OLED_SHADOW   RGB_GREY_0
+
+#define RGB_LIGHT_BG      RGB_GREY_245
+#define RGB_LIGHT_BG2     RGB_GREY_235
+#define RGB_LIGHT_PANEL   RGB_GREY_255
+#define RGB_LIGHT_PANEL2  RGB_GREY_250
+#define RGB_LIGHT_TITLE   RGB_GREY_235
+#define RGB_LIGHT_TITLEACT RGB_GREY_220
+#define RGB_LIGHT_BORDER  RGB_GREY_200
+#define RGB_LIGHT_TEXT    RGB_GREY_15
+#define RGB_LIGHT_DIM     RGB_GREY_80
+#define RGB_LIGHT_ACCENT  RGB_GREY_40
+#define RGB_LIGHT_SHADOW  RGB_GREY_180
+
+#define RGB_UI_BG         RGB_OLED_BG
+#define RGB_UI_BG2        RGB_OLED_BG2
+#define RGB_UI_PANEL      RGB_OLED_PANEL
+#define RGB_UI_PANEL2     RGB_OLED_PANEL2
+#define RGB_UI_TITLE      RGB_OLED_TITLE
+#define RGB_UI_TITLEACT   RGB_OLED_TITLEACT
+#define RGB_UI_TEXT       RGB_OLED_TEXT
+#define RGB_UI_TEXTDIM    RGB_OLED_DIM
+#define RGB_UI_ACCENT     RGB_OLED_ACCENT
+#define RGB_UI_RED        RGB_RED_500
+#define RGB_UI_SHADOW     RGB_OLED_SHADOW
+#define RGB_UI_BORDER     RGB_OLED_BORDER
+
+#define RGB_DESK_APPBG    RGB_GREY_15
+#define RGB_DESK_APPBG2   RGB_GREY_10
+#define RGB_DESK_APPHEAD  RGB_GREY_20
+#define RGB_DESK_LABEL    RGB_GREY_235
+#define RGB_DESK_CLOSE    RGB_RED_500
+
+#define RGB_TERM_BG       RGB_GREY_0
+#define RGB_TERM_FG       RGB_GREY_220
+#define RGB_TERM_PROMPT   RGB_GREY_255
+
+#define RGB_TERM_BLACK    RGB_GREY_0
+#define RGB_TERM_RED      RGB_RED_400
+#define RGB_TERM_GREEN    RGB_GREEN_400
+#define RGB_TERM_YELLOW   RGB_YELLOW_400
+#define RGB_TERM_BLUE     RGB_BLUE_400
+#define RGB_TERM_MAGENTA  RGB_PINK_400
+#define RGB_TERM_CYAN     RGB_CYAN_400
+#define RGB_TERM_WHITE    RGB_GREY_220
 
 #endif

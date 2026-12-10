@@ -46,6 +46,22 @@ typedef INT64  NTSTATUS;
 #define SYS_NT_SYSINFO       (SYS_NT_BASE + 7)
 #define SYS_NT_READ_KEY      (SYS_NT_BASE + 8)
 #define SYS_NT_RANDOM        (SYS_NT_BASE + 9)
+#define SYS_NT_SURFACE_CREATE  (SYS_NT_BASE + 10)
+#define SYS_NT_SURFACE_MAP     (SYS_NT_BASE + 11)
+#define SYS_NT_SURFACE_PRESENT (SYS_NT_BASE + 12)
+#define SYS_NT_READ_MOUSE      (SYS_NT_BASE + 13)
+#define SYS_NT_READ_KEY_EVENT  (SYS_NT_BASE + 14)
+#define SYS_NT_SPAWN_SYNC      (SYS_NT_BASE + 15)
+#define SYS_NT_SURFACE_PUBLISH (SYS_NT_BASE + 16)
+#define SYS_NT_SURFACE_ATTACH  (SYS_NT_BASE + 17)
+#define SYS_NT_SURFACE_RELEASE (SYS_NT_BASE + 18)
+#define SYS_NT_TASKS           (SYS_NT_BASE + 19)
+#define SYS_NT_KILL            (SYS_NT_BASE + 20)
+#define SYS_NT_SPAWN_WINDOW    (SYS_NT_BASE + 21)
+#define SYS_NT_WINDOW_ID       (SYS_NT_BASE + 22)
+#define SYS_NT_SET_FOCUS       (SYS_NT_BASE + 23)
+#define SYS_NT_WINDOW_OPEN     (SYS_NT_BASE + 24)
+#define SYS_NT_WINDOW_CLOSE    (SYS_NT_BASE + 25)
 
 typedef struct {
     UINT64 nr;

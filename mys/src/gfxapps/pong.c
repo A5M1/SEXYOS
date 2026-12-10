@@ -5,6 +5,9 @@
 #include "lp/lp.h"
 #include "lp/hal.h"
 #include "lp/color.h"
+#include "lp/resource.h"
+
+LP_APP_RESOURCE("Pong", "pong.bmp", 648, 512);
 
 #define SCREEN_W 640
 #define SCREEN_H 480
@@ -70,6 +73,7 @@ LP_API int main(CHAR16 *arg)
             ball_vy = 1;
         }
 
+        gfx_present();
         cpu_idle();
     }
 

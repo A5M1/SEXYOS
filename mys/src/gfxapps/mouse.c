@@ -4,6 +4,9 @@
  */
 #include "lp/lp.h"
 #include "lp/color.h"
+#include "lp/resource.h"
+
+LP_APP_RESOURCE("Mouse", "mouse.bmp", 648, 512);
 
 int main(CHAR16 *arg)
 {
@@ -40,6 +43,7 @@ int main(CHAR16 *arg)
                 gfx_fill_rect(x - 1, y - 6, 2, 13, white);
                 gfx_fill_rect(x - 6, y - 1, 13, 2, white);
             }
+            gfx_present();
         }
 
         HIDKey key;

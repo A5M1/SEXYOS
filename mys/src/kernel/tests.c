@@ -70,6 +70,12 @@ void kernel_selftest_ring3(void)
     rc = process_run_elf(L"\\bin\\ls.sexe");
     log_hex("[ring3] ls rc=", (UINT64)(INT64)rc);
 
+    rc = process_run_elf(L"\\bin\\surftest.sexe");
+    log_hex("[ring3] surface rc=", (UINT64)(INT64)rc);
+
+    rc = process_run_elf(L"\\bin\\gfxtest.sexe");
+    log_hex("[ring3] gfx rc=", (UINT64)(INT64)rc);
+
     rc = process_run_elf(L"\\bin\\ring3fault.sexe");
     log_hex("[ring3] fault rc=", (UINT64)(INT64)rc);
 

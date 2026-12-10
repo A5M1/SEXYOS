@@ -2,30 +2,37 @@ bob
 [vars]
 QEMU_FIRMWARE = -drive "if=pflash,format=raw,unit=0,readonly=on,file=$(OVMF_CODE)" -drive "if=pflash,format=raw,unit=1,file=$(QEMU_VARS)"
 QEMU_BASE = -name SexyOS -m $(QEMU_MEM) -machine pc -accel $(QEMU_ACCEL) $(QEMU_FIRMWARE) -usb -vga std -net none
-QEMU_DISPLAY = -display "gtk,zoom-to-fit=on"
+QEMU_DISPLAY = -display "gtk,zoom-to-fit=on,grab-on-hover=on"
 QEMU_SERIAL = -monitor none -chardev "socket,id=sexyos-serial,host=127.0.0.1,port=$(QEMU_SERIAL_PORT),server=on,wait=off,logfile=$(QEMU_SERIAL_LOG)" -serial chardev:sexyos-serial
+
+[target:qemu-vars]
+type = object
+compiler = clang-coff
+group = Run
+description = Prepare the writable OVMF variable store
+output_dir = .
+output = $(QEMU_VARS)
+actions.1 = copy $(OVMF_VARS) $(QEMU_VARS)
 
 [target:qemu]
 type = phony
 group = Run
 description = Boot SexyOS in QEMU with GUI and serial socket
 buttons = run
-depends = uefi-image
-actions.1 = copy $(OVMF_VARS) $(QEMU_VARS)
-actions.2 = message Booting $(UEFI_IMG) with serial on port $(QEMU_SERIAL_PORT)
-actions.3 = run $(PYTHON) scripts/serial_console.py --spawn --tcp 127.0.0.1:$(QEMU_SERIAL_PORT) --mode client --exit-on-disconnect
-actions.4 = run $(QEMU) $(QEMU_BASE) $(QEMU_DISPLAY) $(QEMU_SERIAL) -drive "file=$(UEFI_IMG),format=raw,if=ide,index=0"
+depends = qemu-vars uefi-image
+actions.1 = message Booting $(UEFI_IMG) with serial on port $(QEMU_SERIAL_PORT)
+actions.2 = run $(PYTHON) scripts/serial_console.py --spawn --tcp 127.0.0.1:$(QEMU_SERIAL_PORT) --mode client --exit-on-disconnect
+actions.3 = run $(QEMU) $(QEMU_BASE) $(QEMU_DISPLAY) $(QEMU_SERIAL) -drive "file=$(UEFI_IMG),format=raw,if=ide,index=0"
 
 [target:qemu-iso]
 type = phony
 group = Run
 description = Boot the SexyOS ISO in QEMU with GUI and serial socket
 buttons = run
-depends = iso
-actions.1 = copy $(OVMF_VARS) $(QEMU_VARS)
-actions.2 = message Booting $(ISO_IMG) with serial on port $(QEMU_SERIAL_PORT)
-actions.3 = run $(PYTHON) scripts/serial_console.py --spawn --tcp 127.0.0.1:$(QEMU_SERIAL_PORT) --mode client --exit-on-disconnect
-actions.4 = run $(QEMU) $(QEMU_BASE) $(QEMU_DISPLAY) $(QEMU_SERIAL) -cdrom $(ISO_IMG) -boot order=d
+depends = qemu-vars iso
+actions.1 = message Booting $(ISO_IMG) with serial on port $(QEMU_SERIAL_PORT)
+actions.2 = run $(PYTHON) scripts/serial_console.py --spawn --tcp 127.0.0.1:$(QEMU_SERIAL_PORT) --mode client --exit-on-disconnect
+actions.3 = run $(QEMU) $(QEMU_BASE) $(QEMU_DISPLAY) $(QEMU_SERIAL) -cdrom $(ISO_IMG) -boot order=d
 
 [target:console]
 type = phony

@@ -36,6 +36,7 @@ typedef struct {
 
 LP_API int    lp_framebuffer_info(LPFramebuffer *info);
 LP_API int    gfx_init(void);
+LP_API void   gfx_present(void);
 LP_API void   gfx_set_target(UINT32 *base, UINTN stride, UINTN w, UINTN h);
 LP_API void   gfx_get_target(UINT32 **base, UINTN *stride, UINTN *w, UINTN *h);
 LP_API void   gfx_blit_screen(const UINT32 *src, UINTN src_stride, UINTN w,

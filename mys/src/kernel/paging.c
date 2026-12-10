@@ -104,9 +104,7 @@ void paging_destroy_user(UINT64 cr3)
 
 int paging_map_user(UINT64 cr3, UINT64 va, UINT64 pa, UINTN size, int flags)
 {
-    UINT64 *pml4, *pdpt, *pd, *pt;
-    UINTN i4, i3, i2, i1;
-    UINT64 pte;
+    UINT64 pte_flags;
     UINTN off;
 
     if (!cr3 || (cr3 & 0xFFF)) return -1;
@@ -114,56 +112,59 @@ int paging_map_user(UINT64 cr3, UINT64 va, UINT64 pa, UINTN size, int flags)
     if (va < USER_BASE || va >= USER_TOP) return -1;
     if (size > USER_TOP - va) return -1;
 
-    pml4 = phys_to_ptr(cr3);
-    i4 = (va >> 39) & 0x1FF;
-    if (i4 == 0) return -1;
-    i3 = (va >> 30) & 0x1FF;
-    i2 = (va >> 21) & 0x1FF;
-    i1 = (va >> 12) & 0x1FF;
+    pte_flags = pa | PTE_P;
+    if (flags & PAGE_WRITE) pte_flags |= PTE_RW;
+    if (flags & PAGE_USER)  pte_flags |= PTE_US;
+    if (flags & PAGE_NX)    pte_flags |= PTE_NX;
 
-    pdpt = table_next(&pml4[i4]);
-    if (!pdpt) return -1;
-    pd = table_next(&pdpt[i3]);
-    if (!pd) return -1;
-    pt = table_next(&pd[i2]);
-    if (!pt) return -1;
+    for (off = 0; off < size; off += USER_PAGE_SIZE) {
+        UINT64 addr = va + off;
+        UINT64 *pml4 = phys_to_ptr(cr3);
+        UINT64 *pdpt, *pd, *pt;
+        UINTN i4 = (UINTN)((addr >> 39) & 0x1FF);
+        UINTN i3 = (UINTN)((addr >> 30) & 0x1FF);
+        UINTN i2 = (UINTN)((addr >> 21) & 0x1FF);
+        UINTN i1 = (UINTN)((addr >> 12) & 0x1FF);
 
-    pte = pa | PTE_P;
-    if (flags & PAGE_WRITE) pte |= PTE_RW;
-    if (flags & PAGE_USER)  pte |= PTE_US;
-    if (flags & PAGE_NX)    pte |= PTE_NX;
-
-    for (off = 0; off < size; off += 0x1000) {
-        UINTN idx = i1 + (off >> 12);
-        if (idx >= 512) return -1;
-        pt[idx] = pte + off;
+        if (i4 == 0) return -1;
+        pdpt = table_next(&pml4[i4]);
+        if (!pdpt) return -1;
+        pd = table_next(&pdpt[i3]);
+        if (!pd) return -1;
+        pt = table_next(&pd[i2]);
+        if (!pt) return -1;
+        pt[i1] = pte_flags + off;
     }
     return 0;
 }
 
 int paging_unmap(UINT64 cr3, UINT64 va, UINTN size)
 {
-    UINT64 *pml4, *pdpt, *pd, *pt;
     UINTN off;
     int done = 0;
 
-    if (!cr3) return -1;
-    pml4 = phys_to_ptr(cr3);
-    pdpt = phys_to_ptr(pml4[(va >> 39) & 0x1FF]);
-    if (!pdpt) return -1;
-    pd = phys_to_ptr(pdpt[(va >> 30) & 0x1FF]);
-    if (!pd) return -1;
-    pt = phys_to_ptr(pd[(va >> 21) & 0x1FF]);
-    if (!pt) return -1;
+    if (!cr3 || (va & 0xFFF) || (size & 0xFFF)) return -1;
+    for (off = 0; off < size; off += USER_PAGE_SIZE) {
+        UINT64 addr = va + off;
+        UINT64 *pml4 = phys_to_ptr(cr3);
+        UINT64 *pdpt, *pd, *pt;
+        UINTN i4 = (UINTN)((addr >> 39) & 0x1FF);
+        UINTN i3 = (UINTN)((addr >> 30) & 0x1FF);
+        UINTN i2 = (UINTN)((addr >> 21) & 0x1FF);
+        UINTN i1 = (UINTN)((addr >> 12) & 0x1FF);
 
-    for (off = 0; off < size; off += 0x1000) {
-        UINTN idx = ((va >> 12) & 0x1FF) + (off >> 12);
-        if (idx >= 512) break;
-        if (pt[idx] & PTE_P) {
-            pt[idx] = 0;
-            if (cr3 == (cpu_cr3_phys()))
-                cpu_invlpg((void*)(UINTN)(va + off));
-            done++;
+        if (i4 == 0) continue;
+        if (!(pml4[i4] & PTE_P)) continue;
+        pdpt = phys_to_ptr(pml4[i4] & ~0xFFFULL);
+        if (!(pdpt[i3] & PTE_P)) continue;
+        pd = phys_to_ptr(pdpt[i3] & ~0xFFFULL);
+        if (!(pd[i2] & PTE_P) || (pd[i2] & PTE_PS)) continue;
+        pt = phys_to_ptr(pd[i2] & ~0xFFFULL);
+        if (pt[i1] & PTE_P) {
+            pt[i1] = 0;
+            if (cr3 == cpu_cr3_phys())
+                cpu_invlpg((void*)(UINTN)addr);
+            ++done;
         }
     }
     return done ? 0 : -1;

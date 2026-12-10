@@ -25,6 +25,22 @@ LP_API void   lp_urandom(void *buf, UINTN len);
 
 LP_API int    lp_spawn(const CHAR16 *path);
 LP_API int    lp_spawn_arg(const CHAR16 *path, const CHAR16 *arg);
+LP_API int    lp_spawn_sync(const CHAR16 *path);
+LP_API int    lp_spawn_window(const CHAR16 *path, int surface_id);
+
+typedef struct {
+    int   pid;
+    int   state;
+    UINTN pages;
+    char  name[32];
+} LPTaskInfo;
+
+LP_API int    lp_window_open(int w, int h, UINT32 **pixels, UINTN *sw,
+                             UINTN *sh, UINTN *stride);
+LP_API void   lp_window_close(int id);
+LP_API int    lp_task_list(LPTaskInfo *out, int max);
+LP_API int    lp_task_kill(int pid);
+LP_API void   lp_set_focus(int pid);
 
 LP_API void  *open_dir(const CHAR16 *path);
 LP_API int    read_dir(void *handle, CHAR16 *name, UINTN maxlen);

@@ -5,6 +5,9 @@
 #include "lp/lp.h"
 #include "lp/hal.h"
 #include "lp/color.h"
+#include "lp/resource.h"
+
+LP_APP_RESOURCE("Terminal", "terminal.bmp", 648, 512);
 
 #define SCR_LINES   128
 #define LINE_MAX    200
@@ -104,6 +107,7 @@ static void draw_all(void)
     gfx_draw_text((UINTN)prompt_x, (UINTN)y, gInput, cFg, SCALE);
     cursor_x = (UINTN)(prompt_x + gInputLen * CHAR_W);
     gfx_fill_rect(cursor_x, (UINTN)y + 5 * SCALE, 3 * SCALE, SCALE, cFg);
+    gfx_present();
 }
 
 static void list_programs(void)

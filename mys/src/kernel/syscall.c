@@ -9,8 +9,11 @@
 #include "kernel_api.h"
 #include "lp/hal.h"
 #include "lp/sysinfo.h"
+#include "lp/hid.h"
+#include "surface_kernel.h"
 
 extern void kernel_yield(void);
+extern LP_API int kernel_spawn(const CHAR16 *path);
 extern LP_API void ring3_leave(UINT64 code);
 extern LP_API void process_set_exit(int code);
 
@@ -114,6 +117,155 @@ static void close_file_object(void *obj)
 static void close_dir_object(void *obj)
 {
     kapi_close_dir(obj);
+}
+
+static void close_surface_object(void *obj)
+{
+    surface_destroy(obj);
+}
+
+static int gFocusPid;
+
+static UINT64 sys_surface_create(UINT32 width, UINT32 height)
+{
+    Process *p = process_current();
+    Surface *surface;
+    HANDLE h;
+
+    if (!p) return (UINT64)(INT64)(-SYS_EINVAL);
+    surface = surface_create(width, height);
+    if (!surface) return (UINT64)(INT64)(-SYS_ENOMEM);
+    h = handle_alloc(&p->handles, OBJ_SURFACE, surface, close_surface_object);
+    if (h == HANDLE_INVALID) {
+        surface_destroy(surface);
+        return (UINT64)(INT64)(-SYS_ENOMEM);
+    }
+    return h;
+}
+
+static UINT64 sys_surface_map(HANDLE h, SurfaceInfo *uinfo)
+{
+    Process *p = process_current();
+    Surface *surface;
+    SurfaceInfo info;
+
+    if (!p) return (UINT64)(INT64)(-SYS_EINVAL);
+    surface = (Surface*)handle_get(&p->handles, h, OBJ_SURFACE);
+    if (!surface) return (UINT64)(INT64)(-SYS_EBADF);
+    if (surface_map(p, surface, &info) != 0)
+        return (UINT64)(INT64)(-SYS_ENOMEM);
+    if (copyout(uinfo, &info, sizeof(info)) != 0)
+        return (UINT64)(INT64)(-SYS_EFAULT);
+    return 0;
+}
+
+static UINT64 sys_surface_present(HANDLE h, int x, int y)
+{
+    Process *p = process_current();
+    Surface *surface;
+
+    if (!p) return (UINT64)(INT64)(-SYS_EINVAL);
+    surface = (Surface*)handle_get(&p->handles, h, OBJ_SURFACE);
+    if (!surface) return (UINT64)(INT64)(-SYS_EBADF);
+    return surface_present(surface, x, y) == 0
+           ? 0 : (UINT64)(INT64)(-SYS_EINVAL);
+}
+
+static UINT64 sys_surface_publish(HANDLE h)
+{
+    Process *p = process_current();
+    Surface *surface;
+
+    if (!p) return (UINT64)(INT64)(-SYS_EINVAL);
+    surface = (Surface*)handle_get(&p->handles, h, OBJ_SURFACE);
+    if (!surface) return (UINT64)(INT64)(-SYS_EBADF);
+    return (UINT64)(INT64)surface_publish(surface);
+}
+
+static UINT64 sys_surface_attach(int id, SurfaceInfo *uinfo)
+{
+    Process *p = process_current();
+    Surface *surface;
+    SurfaceInfo info;
+    HANDLE h;
+
+    if (!p) return (UINT64)(INT64)(-SYS_EINVAL);
+    surface = surface_lookup(id);
+    if (!surface) return (UINT64)(INT64)(-SYS_EBADF);
+    if (surface_map(p, surface, &info) != 0)
+        return (UINT64)(INT64)(-SYS_ENOMEM);
+    surface_ref(surface);
+    h = handle_alloc(&p->handles, OBJ_SURFACE, surface, close_surface_object);
+    if (h == HANDLE_INVALID) {
+        surface_unref(surface);
+        return (UINT64)(INT64)(-SYS_ENOMEM);
+    }
+    if (copyout(uinfo, &info, sizeof(info)) != 0)
+        return (UINT64)(INT64)(-SYS_EFAULT);
+    return (UINT64)(INT64)h;
+}
+
+static UINT64 sys_surface_release(HANDLE h)
+{
+    Process *p = process_current();
+    if (!p) return (UINT64)(INT64)(-SYS_EINVAL);
+    return (UINT64)(INT64)handle_close(&p->handles, h);
+}
+
+static UINT64 sys_tasks(ProcessInfo *uout, int max)
+{
+    ProcessInfo list[PROC_MAX];
+    int n;
+    if (max <= 0 || max > PROC_MAX) max = PROC_MAX;
+    n = process_list(list, max);
+    if (copyout(uout, list, (UINTN)n * sizeof(ProcessInfo)) != 0)
+        return (UINT64)(INT64)(-SYS_EFAULT);
+    return (UINT64)(INT64)n;
+}
+
+static UINT64 sys_kill(int pid)
+{
+    return process_kill(pid) == 0 ? 0 : (UINT64)(INT64)(-1);
+}
+
+static UINT64 sys_spawn_window(const CHAR16 *upath, int surface_id)
+{
+    CHAR16 path[260];
+    if (copy_user_path16(upath, path, 260) != 0)
+        return (UINT64)(INT64)(-SYS_EFAULT);
+    return (UINT64)(INT64)process_spawn_window(path, surface_id);
+}
+
+static UINT64 sys_set_focus(int pid)
+{
+    gFocusPid = pid > 0 ? pid : 0;
+    return 0;
+}
+
+static UINT64 sys_window_open(UINT32 width, UINT32 height, SurfaceInfo *uinfo)
+{
+    Surface *surface;
+    SurfaceInfo info;
+
+    if (process_current()) return (UINT64)(INT64)(-SYS_EINVAL);
+    surface = surface_create(width, height);
+    if (!surface) return (UINT64)(INT64)(-SYS_ENOMEM);
+    surface_kernel_info(surface, &info);
+    if (copyout(uinfo, &info, sizeof(info)) != 0) {
+        surface_unref(surface);
+        return (UINT64)(INT64)(-SYS_EFAULT);
+    }
+    return (UINT64)(INT64)surface_publish(surface);
+}
+
+static UINT64 sys_window_close(int id)
+{
+    Surface *surface;
+    if (process_current()) return (UINT64)(INT64)(-SYS_EINVAL);
+    surface = surface_lookup(id);
+    if (!surface) return (UINT64)(INT64)(-SYS_EBADF);
+    surface_unref(surface);
+    return 0;
 }
 
 static UINT64 sys_write(int fd, const char *buf, UINTN n)
@@ -369,11 +521,15 @@ static UINT64 sys_spawn(const CHAR16 *upath, const CHAR16 *uarg)
     if (copy_user_path16(upath, path, 260) != 0)
         return (UINT64)(INT64)(-SYS_EFAULT);
     arg[0] = 0;
-    if (process_current()) {
-        int id = process_spawn_task(path);
-        if (id >= 0) return (UINT64)(INT64)id;
-    }
-    return (UINT64)(INT64)kernel_spawn_task(path);
+    return (UINT64)(INT64)process_spawn_task(path);
+}
+
+static UINT64 sys_spawn_sync(const CHAR16 *upath)
+{
+    CHAR16 path[260];
+    if (copy_user_path16(upath, path, 260) != 0)
+        return (UINT64)(INT64)(-SYS_EFAULT);
+    return (UINT64)(INT64)kernel_spawn(path);
 }
 
 static void copy8(char *dst, UINTN cap, const char *src)
@@ -462,6 +618,27 @@ static UINT64 sys_random(UINT64 ptr, UINTN len)
     return len;
 }
 
+static UINT64 sys_read_mouse(UINT64 ptr)
+{
+    HIDMouse mouse;
+    if (hid_read_mouse(&mouse) != 0) return (UINT64)(INT64)(-1);
+    if (copyout((void*)(UINTN)ptr, &mouse, sizeof(mouse)) != 0)
+        return (UINT64)(INT64)(-SYS_EFAULT);
+    return 0;
+}
+
+static UINT64 sys_read_key_event(UINT64 ptr)
+{
+    HIDKey key;
+    Process *p = process_current();
+    if (gFocusPid && (!p || p->pid != gFocusPid))
+        return (UINT64)(INT64)(-1);
+    if (hid_read_key(&key) != 0) return (UINT64)(INT64)(-1);
+    if (copyout((void*)(UINTN)ptr, &key, sizeof(key)) != 0)
+        return (UINT64)(INT64)(-SYS_EFAULT);
+    return 0;
+}
+
 void syscall_init(void)
 {
     int i;
@@ -518,6 +695,8 @@ UINT64 sys_dispatch(SyscallFrame *f)
         return (UINT64)(INT64)handle_close(t, f->a0);
     case SYS_NT_SPAWN:
         return sys_spawn((const CHAR16*)(UINTN)f->a0, (const CHAR16*)(UINTN)f->a1);
+    case SYS_NT_SPAWN_SYNC:
+        return sys_spawn_sync((const CHAR16*)(UINTN)f->a0);
     case SYS_NT_OPENDIR:
         return sys_opendir((const CHAR16*)(UINTN)f->a0);
     case SYS_NT_READDIR:
@@ -530,6 +709,39 @@ UINT64 sys_dispatch(SyscallFrame *f)
         return sys_read_key(f->a0, f->a1);
     case SYS_NT_RANDOM:
         return sys_random(f->a0, (UINTN)f->a1);
+    case SYS_NT_READ_MOUSE:
+        return sys_read_mouse(f->a0);
+    case SYS_NT_READ_KEY_EVENT:
+        return sys_read_key_event(f->a0);
+    case SYS_NT_SURFACE_CREATE:
+        return sys_surface_create((UINT32)f->a0, (UINT32)f->a1);
+    case SYS_NT_SURFACE_MAP:
+        return sys_surface_map(f->a0, (SurfaceInfo*)(UINTN)f->a1);
+    case SYS_NT_SURFACE_PRESENT:
+        return sys_surface_present(f->a0, (int)f->a1, (int)f->a2);
+    case SYS_NT_SURFACE_PUBLISH:
+        return sys_surface_publish(f->a0);
+    case SYS_NT_SURFACE_ATTACH:
+        return sys_surface_attach((int)f->a0, (SurfaceInfo*)(UINTN)f->a1);
+    case SYS_NT_SURFACE_RELEASE:
+        return sys_surface_release(f->a0);
+    case SYS_NT_TASKS:
+        return sys_tasks((ProcessInfo*)(UINTN)f->a0, (int)f->a1);
+    case SYS_NT_KILL:
+        return sys_kill((int)f->a0);
+    case SYS_NT_SPAWN_WINDOW:
+        return sys_spawn_window((const CHAR16*)(UINTN)f->a0, (int)f->a1);
+    case SYS_NT_WINDOW_ID: {
+        Process *p = process_current();
+        return p ? (UINT64)(INT64)p->window_id : 0;
+    }
+    case SYS_NT_SET_FOCUS:
+        return sys_set_focus((int)f->a0);
+    case SYS_NT_WINDOW_OPEN:
+        return sys_window_open((UINT32)f->a0, (UINT32)f->a1,
+                               (SurfaceInfo*)(UINTN)f->a2);
+    case SYS_NT_WINDOW_CLOSE:
+        return sys_window_close((int)f->a0);
     default:
         return (UINT64)(INT64)(-SYS_ENOSYS);
     }

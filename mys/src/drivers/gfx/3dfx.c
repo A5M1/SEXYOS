@@ -275,3 +275,7 @@ void gfx_fill_triangle(int x0, int y0, int x1, int y1, int x2, int y2, UINT32 co
         for (x = xa; x <= xb; ++x) gfx_set_pixel(x, y, color);
     }
 }
+
+void gfx_present(void)
+{
+}
