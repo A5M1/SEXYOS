@@ -39,8 +39,8 @@ static void draw_settings(void) {
 
 	gfx_fill_rect(12, 72, (UINTN)(w - 24), 78, panel);
 	gfx_draw_rect(12, 72, (UINTN)(w - 24), 78, border);
-	gfx_draw_text(28, 92, "Light mode", text, 2);
-	gfx_draw_text(28, 114, light ? "Enabled" : "OLED greyscale", dim, 2);
+	gfx_draw_text(28, 92, "Lightmode", text, 2);
+	gfx_draw_text(28, 114, light ? "Enabled" : "Darkmode", dim, 2);
 
 	gfx_fill_rect((UINTN)tx, (UINTN)ty, 72, 32, light ? accent : border);
 	if (light)
