@@ -190,16 +190,37 @@ actions.10 = run $(MCOPY) -s -i build/sexyos.img@@1048576 $(OUT_DIR)/icons/. ::/
 actions.11 = run $(MCOPY) -s -i build/sexyos.img@@1048576 $(OUT_DIR)/etc/. ::/etc
 actions.12 = run $(MCOPY) -s -i build/sexyos.img@@1048576 $(OUT_DIR)/home/user/. ::/home/user
 actions.13 = run $(MCOPY) -s -i build/sexyos.img@@1048576 $(OUT_DIR)/var/log/. ::/var/log
-actions.14 = truncate build/efiboot.img 16777216
-actions.15 = run $(MFORMAT) -i build/efiboot.img -v SEXYOS ::
-actions.16 = run $(MMD) -i build/efiboot.img ::/EFI ::/EFI/BOOT ::/EFI/OS ::/bin ::/icons ::/etc ::/home ::/home/user ::/var ::/var/log ::/var/tmp ::/tmp ::/dev ::/usr ::/usr/lib ::/root
-actions.17 = run $(MCOPY) -i build/efiboot.img $(OUT_DIR)/EFI/BOOT/BOOTX64.EFI ::/EFI/BOOT/BOOTX64.EFI
-actions.18 = run $(MCOPY) -s -i build/efiboot.img $(OUT_DIR)/EFI/OS/. ::/EFI/OS
-actions.19 = run $(MCOPY) -s -i build/efiboot.img $(OUT_DIR)/bin/. ::/bin
-actions.20 = run $(MCOPY) -s -i build/efiboot.img $(OUT_DIR)/icons/. ::/icons
-actions.21 = run $(MCOPY) -s -i build/efiboot.img $(OUT_DIR)/etc/. ::/etc
-actions.22 = run $(MCOPY) -s -i build/efiboot.img $(OUT_DIR)/home/user/. ::/home/user
-actions.23 = run $(MCOPY) -s -i build/efiboot.img $(OUT_DIR)/var/log/. ::/var/log
+actions.15 = truncate build/boot.img 2097152
+actions.16 = write build/gpt_boot.txt "label: gpt\nstart=2048, type=C12A7328-F81F-11D2-BA4B-00A0C93EC93B, name=\"EFI System\"\n"
+actions.17 = runstdin build/gpt_boot.txt $(SFDISK) build/boot.img
+actions.18 = run $(MFORMAT) -i build/boot.img@@1048576 -F -v SEXYOS ::
+actions.19 = run $(MMD) -i build/boot.img@@1048576 ::/EFI
+actions.20 = run $(MCOPY) -i build/boot.img@@1048576 $(OUT_DIR)/EFI/BOOT/BOOTX64.EFI ::/EFI/BOOT/BOOTX64.EFI
+actions.21 = run $(MCOPY) -s -i build/boot.img@@1048576 $(OUT_DIR)/EFI/OS/. ::/EFI/OS
+actions.22 = truncate build/efiboot.img 16777216
+actions.23 = write build/gpt_efi.txt "label: dos\n"
+actions.24 = runstdin build/gpt_efi.txt $(SFDISK) build/efiboot.img
+actions.25 = run $(MFORMAT) -i build/efiboot.img -F -v SEXYOS ::
+actions.26 = run $(MMD) -i build/efiboot.img ::/EFI ::/EFI/BOOT ::/EFI/OS ::/bin ::/icons ::/etc ::/home ::/home/user ::/var ::/var/log ::/var/tmp ::/tmp ::/dev ::/usr ::/usr/lib ::/root
+actions.27 = run $(MCOPY) -i build/efiboot.img $(OUT_DIR)/EFI/BOOT/BOOTX64.EFI ::/EFI/BOOT/BOOTX64.EFI
+actions.28 = run $(MCOPY) -s -i build/efiboot.img $(OUT_DIR)/EFI/OS/. ::/EFI/OS
+
+
+[target:boot-image]
+type = object
+compiler = clang-app
+group = UEFI/Images
+description = Build the minimal UEFI boot image (BOOTX64.EFI + os.efi only)
+output_dir = build
+output = boot.img
+depends = stage
+actions.1 = truncate build/boot.img 2097152
+actions.2 = write build/gpt_boot.txt "label: gpt\nstart=2048, type=C12A7328-F81F-11D2-BA4B-00A0C93EC93B, name=\"EFI System\"\n"
+actions.3 = runstdin build/gpt_boot.txt $(SFDISK) build/boot.img
+actions.4 = run $(MFORMAT) -i build/boot.img@@1048576 -F -v SEXYOS ::
+actions.5 = run $(MMD) -i build/boot.img@@1048576 ::/EFI
+actions.6 = run $(MCOPY) -i build/boot.img@@1048576 $(OUT_DIR)/EFI/BOOT/BOOTX64.EFI ::/EFI/BOOT/BOOTX64.EFI
+actions.7 = run $(MCOPY) -s -i build/boot.img@@1048576 $(OUT_DIR)/EFI/OS/. ::/EFI/OS
 
 [target:iso]
 type = object

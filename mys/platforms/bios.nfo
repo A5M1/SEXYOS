@@ -184,12 +184,25 @@ actions.3 = embed build/mbr.img $(BIOS_DIR)/stage2.bin 512
 actions.4 = embed build/mbr.img $(BIOS_DIR)/bios_kernel.bin 8704
 actions.5 = embed build/mbr.img $(BIOS_DIR)/fat.img 1048576
 
+[target:boot-img]
+type = object
+compiler = clang-app
+group = BIOS/Images
+description = BIOS boot image (MBR + stage2 + kernel only)
+output_dir = build
+output = boot.img
+depends = bios-mbr-bin bios-stage2-bin bios-kernel-bin
+actions.1 = truncate build/boot.img 65536
+actions.2 = embed build/boot.img $(BIOS_DIR)/mbr.bin 0
+actions.3 = embed build/boot.img $(BIOS_DIR)/stage2.bin 512
+actions.4 = embed build/boot.img $(BIOS_DIR)/bios_kernel.bin 8704
+
 [target:bios]
 type = group
 buttons = build
 group = BIOS
 description = Build legacy BIOS images
-members = bios-img
+members = bios-img boot-img
 
 [group:BIOS]
 description = Legacy BIOS images

@@ -613,6 +613,14 @@ def build(clean: bool = False) -> None:
     else:
         warn("mtools/sfdisk not found; skipping sexyos.img")
 
+    # ------------------------------------------------------------------
+    # Build boot.img – a minimal boot-critical image (UEFI: EFI system
+    # partition with BOOTX64.EFI + os.efi).  This is separate from
+    # sexyos.img which contains the user-filesystem.
+    # ------------------------------------------------------------------
+    boot_img = BUILD / "boot.img"
+    _make_boot_img(boot_img, ESP, is_uefi=True)
+
     xorriso = find_tool(
         "XORRISO",
         [MSYS / "usr" / "bin" / "xorriso.exe", MSYS / "mingw64" / "bin" / "xorriso.exe"],
@@ -863,6 +871,88 @@ def build_bios(clang: str, ld_lld: str, objcopy: str) -> None:
     if fat_data:
         print(f"  {out / 'fat.img'} ({len(fat_data)} bytes at LBA 2048)")
     print("  chain: MBR -> stage2 -> long mode -> native BIOS kernel")
+
+
+def _make_boot_img(path: Path, esp: Path, *, is_uefi: bool) -> None:
+    """Create a minimal boot image.
+
+    * *is_uefi=True* – produces a 2 MiB FAT image with one EFI System
+      partition containing ``EFI/BOOT/BOOTX64.EFI`` and ``EFI/OS/os.efi``.
+    * *is_uefi=False* – warns that a separate BIOS boot image is not
+      yet implemented (the existing ``mbr.img`` already bundles boot+FAT).
+    """
+    import subprocess
+
+    sfdisk = find_tool(
+        "SFDISK",
+        [
+            MSYS / "mingw64" / "bin" / "sfdisk.exe",
+            MSYS / "usr" / "bin" / "sfdisk.exe",
+        ],
+        required=False,
+    )
+    mformat = find_tool(
+        "MFORMAT",
+        [
+            MSYS / "mingw64" / "bin" / "mformat.exe",
+            MSYS / "usr" / "bin" / "mformat.exe",
+        ],
+        required=False,
+    )
+    mcopy = find_tool(
+        "MCOPY",
+        [
+            MSYS / "mingw64" / "bin" / "mcopy.exe",
+            MSYS / "usr" / "bin" / "mcopy.exe",
+        ],
+        required=False,
+    )
+    mmd = find_tool(
+        "MMD",
+        [
+            MSYS / "mingw64" / "bin" / "mmd.exe",
+            MSYS / "usr" / "usr" / "bin" / "mmd.exe",
+        ],
+        required=False,
+    )
+
+    if not (sfdisk and mformat and mcopy and mmd):
+        warn("mtools not found; skipping boot.img")
+        return
+
+    if is_uefi:
+        _truncate(path, 2 * 1024 * 1024)  # 2 MiB
+        gpt = (
+            "label: gpt\n"
+            "start=2048, type=C12A7328-F81F-11D2-BA4B-00A0C93EC93B, "
+            'name="EFI System"\n'
+        )
+        result = subprocess.run(
+            [sfdisk, str(path)],
+            input=gpt,
+            text=True,
+            stdout=subprocess.DEVNULL,
+            stderr=subprocess.DEVNULL,
+        )
+        if result.returncode != 0:
+            raise Fatal("sfdisk failed to create the GPT partition table")
+
+        partition = f"{path}@@1048576"
+        run_tool(mformat, ["-i", partition, "-F", "-v", "SEXYOS", "::"])
+        run_tool(mmd, ["-i", partition, *(f"::{d}" for d in IMAGE_DIRS)])
+
+        # Copy only the boot-critical files from ESP
+        run_tool(
+            mcopy,
+            ["-i", partition, str(esp / "EFI" / "BOOT" / "BOOTX64.EFI"), "::/EFI/BOOT/BOOTX64.EFI"],
+        )
+        run_tool(
+            mcopy,
+            ["-i", partition, str(esp / "EFI" / "OS" / "os.efi"), "::/EFI/OS/os.efi"],
+        )
+    else:
+        warn("BIOS boot.img not separately implemented; mbr.img contains boot + FAT")
+
 
 def cmd_build(args: argparse.Namespace) -> int:
     """cmd_build."""
