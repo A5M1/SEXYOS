@@ -3,5 +3,4 @@ build/
 *.obj
 *.log
 *.ppm
-mys/.kilo/plans/
 mys/scripts/__pycache__/**
