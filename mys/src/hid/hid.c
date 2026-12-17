@@ -18,11 +18,43 @@ static void hid_hex(UINT64 value) {
 	serial_write(buf);
 }
 
+static void pic_mask_irq(UINT8 irq, int masked) {
+	UINT16 port = (irq < 8) ? 0x21 : 0xA1;
+	UINT8 bit = (UINT8)(1u << (irq & 7));
+	UINT8 value = cpu_inb(port);
+	if (masked)
+		value |= bit;
+	else
+		value &= (UINT8)~bit;
+	cpu_outb(port, value);
+}
+
+static void pic_io_wait(void) { cpu_outb(0x80, 0); }
+
+static void pic_remap(void) {
+	cpu_outb(0x20, 0x11);
+	pic_io_wait();
+	cpu_outb(0xA0, 0x11);
+	pic_io_wait();
+	cpu_outb(0x21, 0x20);
+	pic_io_wait();
+	cpu_outb(0xA1, 0x28);
+	pic_io_wait();
+	cpu_outb(0x21, 0x04);
+	pic_io_wait();
+	cpu_outb(0xA1, 0x02);
+	pic_io_wait();
+	cpu_outb(0x21, 0x01);
+	pic_io_wait();
+	cpu_outb(0xA1, 0x01);
+	pic_io_wait();
+	cpu_outb(0x21, 0xFF);
+	cpu_outb(0xA1, 0xFF);
+}
+
 EFI_GUID gEfiSimpleTextInputExProtocolGuid = {
 	0xdd9e7534, 0x7762, 0x4698, {0x8c, 0x14, 0xf5, 0x85, 0x17, 0xa6, 0x25, 0xaa}};
 EFI_GUID gEfiSimplePointerProtocolGuid = {0x31878c87, 0x0b75, 0x11d5, {0x9a, 0x4f, 0x00, 0x90, 0x27, 0x3f, 0xc1, 0x4d}};
-
-static EFI_GUID SimpleTextInputGuid = {0x387477c1, 0x69c7, 0x11d2, {0x8e, 0x39, 0x00, 0xa0, 0xc9, 0x69, 0x72, 0x3b}};
 
 #define MAX_INPUT_HANDLES 16
 
@@ -101,7 +133,8 @@ static void ps2_mouse_init(void) {
 	ps2_write_cmd(0x20);
 	if (!ps2_read_data(&cfg))
 		return;
-	cfg &= (UINT8) ~(0x01 | 0x02);
+	cfg |= 0x01;
+	cfg &= (UINT8)~0x02;
 	cfg &= (UINT8)~0x20;
 	ps2_write_cmd(0x60);
 	ps2_write_data(cfg);
@@ -186,7 +219,8 @@ static const char gKbUpper[128] = {
 	[0x26] = 'L', [0x27] = ':', [0x28] = '"', [0x29] = '~', [0x2B] = '|', [0x2C] = 'Z', [0x2D] = 'X', [0x2E] = 'C',
 	[0x2F] = 'V', [0x30] = 'B', [0x31] = 'N', [0x32] = 'M', [0x33] = '<', [0x34] = '>', [0x35] = '?', [0x39] = ' '};
 
-static HIDKey gKbQueue[32];
+#define KB_QUEUE_SIZE 512
+static HIDKey gKbQueue[KB_QUEUE_SIZE];
 static int gKbHead;
 static int gKbTail;
 static int gKbShift;
@@ -194,8 +228,34 @@ static int gKbCtrl;
 static int gKbAlt;
 static int gKbExtended;
 
+#define RAW_SCAN_QUEUE_SIZE 512
+static volatile UINT8 gRawScan[RAW_SCAN_QUEUE_SIZE];
+static volatile UINT32 gRawHead;
+static volatile UINT32 gRawTail;
+
+static void raw_scan_push(UINT8 sc) {
+	UINT32 next = (gRawHead + 1) % RAW_SCAN_QUEUE_SIZE;
+	if (next == gRawTail)
+		return;
+	gRawScan[gRawHead] = sc;
+	gRawHead = next;
+}
+
+void hid_irq_handler(void) {
+	int guard;
+	for (guard = 0; guard < 64; ++guard) {
+		UINT8 st = cpu_inb(0x64);
+		if (!(st & 0x01))
+			break;
+		if (st & 0x20)
+			break;
+		raw_scan_push(cpu_inb(0x60));
+	}
+	cpu_outb(0x20, 0x20);
+}
+
 static void kb_push(const HIDKey *key) {
-	int next = (gKbTail + 1) % 32;
+	int next = (gKbTail + 1) % KB_QUEUE_SIZE;
 	if (next == gKbHead)
 		return;
 	gKbQueue[gKbTail] = *key;
@@ -203,18 +263,25 @@ static void kb_push(const HIDKey *key) {
 }
 
 static void ps2_keyboard_poll(void) {
+	UINT64 flags;
 	int guard;
+
 	ps2_mouse_poll();
+
+	flags = cpu_read_rflags();
+	cpu_cli();
 	for (guard = 0; guard < 64; ++guard) {
 		UINT8 st = cpu_inb(0x64);
-		UINT8 sc;
-		HIDKey key;
-
 		if (!(st & 0x01))
 			break;
 		if (st & 0x20)
 			break;
-		sc = cpu_inb(0x60);
+		raw_scan_push(cpu_inb(0x60));
+	}
+	while (gRawTail != gRawHead) {
+		UINT8 sc = gRawScan[gRawTail];
+		HIDKey key;
+		gRawTail = (gRawTail + 1) % RAW_SCAN_QUEUE_SIZE;
 
 		if (sc == 0xE0) {
 			gKbExtended = 1;
@@ -297,6 +364,8 @@ static void ps2_keyboard_poll(void) {
 			key.Usage = hid_usage_from_unicode(key.Unicode, &key.Modifiers);
 		kb_push(&key);
 	}
+	if (flags & 0x200)
+		cpu_sti();
 }
 
 static UINT8 modifiers_from_efi(EFI_KEY_SHIFT_STATE state) {
@@ -545,45 +614,27 @@ UINT8 hid_usage_from_unicode(CHAR16 c, UINT8 *modifiers) {
 }
 
 void hid_init(void *efi_system_table) {
-	EFI_HANDLE *handles = 0;
-	UINTN count = 0;
-	UINTN i;
-	EFI_STATUS s;
+	EFI_SIMPLE_TEXT_INPUT_EX_PROTOCOL *ex = 0;
 
 	gST = (EFI_SYSTEM_TABLE *)efi_system_table;
 	gExCount = 0;
 	gBasicCount = 0;
 	gExValidSeen = 0;
 	gPointer = 0;
+
+	pic_mask_irq(1, 1);
+	pic_mask_irq(12, 1);
+
 	if (!gST || !gST->BootServices)
 		return;
 
-	s = gST->BootServices->LocateHandleBuffer(2, &gEfiSimpleTextInputExProtocolGuid, 0, &count, &handles);
-	if (!EFI_ERROR(s) && handles) {
-		for (i = 0; i < count && gExCount < MAX_INPUT_HANDLES; ++i) {
-			EFI_SIMPLE_TEXT_INPUT_EX_PROTOCOL *ex = 0;
-			if (!EFI_ERROR(
-					gST->BootServices->HandleProtocol(handles[i], &gEfiSimpleTextInputExProtocolGuid, (void **)&ex)) &&
-				ex)
-				gEx[gExCount++] = ex;
-		}
-		gST->BootServices->FreePool(handles);
-	}
 
-	handles = 0;
-	count = 0;
-	s = gST->BootServices->LocateHandleBuffer(2, &SimpleTextInputGuid, 0, &count, &handles);
-	if (!EFI_ERROR(s) && handles) {
-		for (i = 0; i < count && gBasicCount < MAX_INPUT_HANDLES; ++i) {
-			EFI_SIMPLE_TEXT_INPUT_PROTOCOL *basic = 0;
-			if (!EFI_ERROR(gST->BootServices->HandleProtocol(handles[i], &SimpleTextInputGuid, (void **)&basic)) &&
-				basic)
-				gBasic[gBasicCount++] = basic;
-		}
-		gST->BootServices->FreePool(handles);
-	}
-
-	if (gBasicCount == 0 && gST->ConIn)
+	if (gST->ConsoleInHandle &&
+		!EFI_ERROR(gST->BootServices->HandleProtocol(gST->ConsoleInHandle, &gEfiSimpleTextInputExProtocolGuid,
+													 (void **)&ex)) &&
+		ex)
+		gEx[gExCount++] = ex;
+	else if (gST->ConIn)
 		gBasic[gBasicCount++] = gST->ConIn;
 
 	gST->BootServices->LocateProtocol(&gEfiSimplePointerProtocolGuid, 0, (void **)&gPointer);
@@ -597,6 +648,11 @@ void hid_init(void *efi_system_table) {
 }
 
 void hid_mouse_init(void) { ps2_mouse_init(); }
+
+void hid_irq_enable(void) {
+	pic_remap();
+	pic_mask_irq(1, 0);
+}
 
 static int fill_key(HIDKey *key, EFI_INPUT_KEY *basic, EFI_KEY_SHIFT_STATE shift) {
 	key->Unicode = basic->UnicodeChar;
@@ -639,7 +695,7 @@ int hid_read_key(HIDKey *key) {
 	ps2_keyboard_poll();
 	if (gKbHead != gKbTail) {
 		*key = gKbQueue[gKbHead];
-		gKbHead = (gKbHead + 1) % 32;
+		gKbHead = (gKbHead + 1) % KB_QUEUE_SIZE;
 		return 0;
 	}
 

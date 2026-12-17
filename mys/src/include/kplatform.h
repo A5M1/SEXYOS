@@ -25,7 +25,7 @@ void *kplatform_load_file8(const char *path, UINTN *size);
 void *kplatform_open_dir(const CHAR16 *path);
 int kplatform_read_dir(void *handle, CHAR16 *name, UINTN maxlen);
 void kplatform_close_dir(void *handle);
-void kplatform_console_write(const CHAR16 *s);
+int kplatform_console_write(const CHAR16 *s);
 void kplatform_idle(void);
 int kplatform_read_key(KPlatformKey *key);
 UINT64 kplatform_epoch(void);
