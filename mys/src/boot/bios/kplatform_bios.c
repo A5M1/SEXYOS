@@ -65,9 +65,10 @@ void *kplatform_alloc(UINTN size) {
 
 void kplatform_free(void *ptr) { (void)ptr; }
 
-void kplatform_console_write(const CHAR16 *s) {
+int kplatform_console_write(const CHAR16 *s) {
 	while (s && *s)
 		platform_vga_putc((char)(UINT8)*s++);
+	return 0;
 }
 
 void kplatform_idle(void) {
