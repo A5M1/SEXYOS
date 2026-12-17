@@ -100,6 +100,7 @@ typedef struct {
 
 LP_API void hid_init(void *efi_system_table);
 LP_API void hid_mouse_init(void);
+LP_API void hid_irq_enable(void);
 LP_API int hid_read_key(HIDKey *key);
 LP_API int hid_wait_key(HIDKey *key, UINT64 timeout_ms);
 LP_API int hid_read_mouse(HIDMouse *mouse);

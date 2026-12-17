@@ -3,10 +3,12 @@
  * @brief native syscall dispatcher
  */
 #include "syscall.h"
+#include "fcntl.h"
 #include "handle.h"
 #include "kernel_api.h"
 #include "lp/hal.h"
 #include "lp/hid.h"
+#include "lp/io.h"
 #include "lp/sysinfo.h"
 #include "paging.h"
 #include "process.h"
@@ -137,6 +139,7 @@ static UINT64 sys_surface_create(UINT32 width, UINT32 height) {
 	surface = surface_create(width, height);
 	if (!surface)
 		return (UINT64)(INT64)(-SYS_ENOMEM);
+	surface_set_owner(surface, (int)p->pid);
 	h = handle_alloc(&p->handles, OBJ_SURFACE, surface, close_surface_object);
 	if (h == HANDLE_INVALID) {
 		surface_destroy(surface);
@@ -171,6 +174,8 @@ static UINT64 sys_surface_present(HANDLE h, int x, int y) {
 	surface = (Surface *)handle_get(&p->handles, h, OBJ_SURFACE);
 	if (!surface)
 		return (UINT64)(INT64)(-SYS_EBADF);
+	if (surface_owner(surface) != (int)p->pid || surface_published(surface))
+		return (UINT64)(INT64)(-SYS_EPERM);
 	return surface_present(surface, x, y) == 0 ? 0 : (UINT64)(INT64)(-SYS_EINVAL);
 }
 
@@ -194,9 +199,13 @@ static UINT64 sys_surface_attach(int id, SurfaceInfo *uinfo) {
 
 	if (!p)
 		return (UINT64)(INT64)(-SYS_EINVAL);
+	if (!uinfo)
+		return (UINT64)(INT64)(-SYS_EFAULT);
 	surface = surface_lookup(id);
 	if (!surface)
 		return (UINT64)(INT64)(-SYS_EBADF);
+	if ((int)p->window_id != id && surface_owner(surface) != (int)p->pid)
+		return (UINT64)(INT64)(-SYS_EPERM);
 	if (surface_map(p, surface, &info) != 0)
 		return (UINT64)(INT64)(-SYS_ENOMEM);
 	surface_ref(surface);
@@ -270,27 +279,71 @@ static UINT64 sys_window_close(int id) {
 	return 0;
 }
 
+static UINT64 sys_window_info(UINT64 uinfo) {
+	Process *p = process_current();
+	if (!p)
+		return (UINT64)(INT64)(-SYS_EINVAL);
+	if (!p->window_id)
+		return (UINT64)(INT64)(-SYS_EINVAL);
+	if (uinfo) {
+		UINT64 info[2] = { (UINT64)p->window_should_close, 0 };
+		if (copyout((void *)(UINTN)uinfo, info, sizeof(info)) != 0)
+			return (UINT64)(INT64)(-SYS_EFAULT);
+	}
+	return 0;
+}
+
+static UINT64 sys_window_set_close(int pid) {
+	Process *p = process_lookup(pid);
+	if (!p)
+		return (UINT64)(INT64)(-SYS_ESRCH);
+	p->window_should_close = 1;
+	return 0;
+}
+
 static UINT64 sys_write(int fd, const char *buf, UINTN n) {
 	char tmp8[128];
 	CHAR16 tmp16[128];
 	UINTN off = 0;
 
-	if (fd != 1 && fd != 2)
-		return (UINT64)(INT64)(-SYS_EBADF);
-	while (off < n) {
-		UINTN k = n - off;
-		UINTN i;
-		if (k > sizeof(tmp8) - 1)
-			k = sizeof(tmp8) - 1;
-		if (copyin(tmp8, buf + off, k) != 0)
-			return (UINT64)(INT64)(-SYS_EFAULT);
-		for (i = 0; i < k; ++i)
-			tmp16[i] = (CHAR16)(UINT8)tmp8[i];
-		tmp16[k] = 0;
-		kapi_print(tmp16);
-		off += k;
+	if (fd == 1 || fd == 2) {
+		while (off < n) {
+			UINTN k = n - off;
+			UINTN i;
+			if (k > sizeof(tmp8) - 1)
+				k = sizeof(tmp8) - 1;
+			if (copyin(tmp8, buf + off, k) != 0)
+				return (UINT64)(INT64)(-SYS_EFAULT);
+			for (i = 0; i < k; ++i)
+				tmp16[i] = (CHAR16)(UINT8)tmp8[i];
+			tmp16[k] = 0;
+			kapi_print(tmp16);
+			off += k;
+		}
+		return n;
 	}
-	return n;
+	if (fd >= 3 && fd < PROC_MAX_FDS) {
+		Process *p = process_current();
+		HandleTable *t = active_handles(p);
+		HANDLE h = active_fd_get(p, fd);
+		void *obj = handle_get(t, h, OBJ_FILE);
+		if (!obj)
+			return (UINT64)(INT64)(-SYS_EBADF);
+		while (off < n) {
+			UINTN k = n - off;
+			UINTN wrote;
+			if (k > sizeof(tmp8) - 1)
+				k = sizeof(tmp8) - 1;
+			if (copyin(tmp8, buf + off, k) != 0)
+				return (UINT64)(INT64)(-SYS_EFAULT);
+			wrote = kapi_write_file(obj, tmp8, k);
+			if (!wrote)
+				break;
+			off += wrote;
+		}
+		return off;
+	}
+	return (UINT64)(INT64)(-SYS_EBADF);
 }
 
 static UINT64 sys_open(UINT64 path_ptr, int flags) {
@@ -302,16 +355,22 @@ static UINT64 sys_open(UINT64 path_ptr, int flags) {
 	HANDLE h;
 	int fd;
 	UINTN i;
+	UINT64 mode = 0;
+	int acc = flags & O_ACCMODE;
 
-	if ((flags & 3) != 0)
+	if (acc != O_RDONLY && acc != O_WRONLY)
 		return (UINT64)(INT64)(-SYS_EINVAL);
+	if (acc == O_WRONLY)
+		mode |= LP_OPEN_WRITE;
+	if (flags & O_CREAT)
+		mode |= LP_OPEN_CREATE;
 	if (copy_user_path((const char *)(UINTN)path_ptr, path8, sizeof(path8)) != 0)
 		return (UINT64)(INT64)(-SYS_EFAULT);
 	for (i = 0; path8[i] && i + 1 < sizeof(path16) / sizeof(path16[0]); ++i)
 		path16[i] = (path8[i] == '/') ? L'\\' : (CHAR16)(UINT8)path8[i];
 	path16[i] = 0;
 
-	file = kapi_open_file(path16, 0);
+	file = kapi_open_file(path16, mode);
 	if (!file)
 		return (UINT64)(INT64)(-SYS_ENOENT);
 	h = handle_alloc(t, OBJ_FILE, file, close_file_object);
@@ -761,6 +820,10 @@ UINT64 sys_dispatch(SyscallFrame *f) {
 		return sys_window_open((UINT32)f->a0, (UINT32)f->a1, (SurfaceInfo *)(UINTN)f->a2);
 	case SYS_NT_WINDOW_CLOSE:
 		return sys_window_close((int)f->a0);
+	case SYS_NT_WINDOW_INFO:
+		return sys_window_info(f->a0);
+	case SYS_NT_WINDOW_SET_CLOSE:
+		return sys_window_set_close((int)f->a0);
 	default:
 		return (UINT64)(INT64)(-SYS_ENOSYS);
 	}

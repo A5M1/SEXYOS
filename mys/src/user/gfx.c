@@ -9,7 +9,6 @@
 #include "surface.h"
 #include "syscall.h"
 
-
 static GFX_Context g_gfx;
 static int g_gfx_initialized = 0;
 static int gClipActive;
@@ -20,6 +19,11 @@ static UINTN gTargetStride, gTargetW, gTargetH;
 
 static long gSurfaceHandle;
 static int gAttached;
+
+static int info_valid(const SurfaceInfo *info) {
+	return info && info->pixels && info->width && info->height && info->width <= 4096 && info->height <= 4096 &&
+		   info->stride >= info->width;
+}
 
 int gfx_init(void) {
 	SurfaceInfo info;
@@ -40,6 +44,8 @@ int gfx_init(void) {
 		if (__usys3(SYS_NT_SURFACE_MAP, h, (long)(UINTN)&info, 0) < 0)
 			return -1;
 	}
+	if (!info_valid(&info))
+		return -1;
 	gSurfaceHandle = h;
 	g_gfx.framebuffer = (UINT32 *)(UINTN)info.pixels;
 	g_gfx.fb_size = (UINTN)info.stride * info.height * sizeof(UINT32);
@@ -62,8 +68,12 @@ int gfx_init(void) {
 }
 
 void gfx_present(void) {
-	if (gAttached || gSurfaceHandle <= 0)
+	if (gSurfaceHandle <= 0)
 		return;
+	if (gAttached) {
+		__usys0(SYS_YIELD);
+		return;
+	}
 	__usys3(SYS_NT_SURFACE_PRESENT, gSurfaceHandle, 0, 0);
 }
 
@@ -188,13 +198,15 @@ void gfx_set_pixel(UINTN x, UINTN y, UINT32 color) {
 }
 
 void gfx_clear(UINT32 color) {
-	if (!g_gfx_initialized)
+	if (!g_gfx_initialized || !gTarget)
 		return;
 	if (gClipActive) {
 		gfx_fill_rect(0, 0, (UINTN)gClipW, (UINTN)gClipH, color);
 		return;
 	}
-	asm_clear(gTarget, gTargetStride, gTargetW, gTargetH, color);
+	for (UINTN y = 0; y < gTargetH; ++y)
+		for (UINTN x = 0; x < gTargetW; ++x)
+			gTarget[y * gTargetStride + x] = color;
 }
 
 static void swap_int(int *a, int *b) {
@@ -260,7 +272,9 @@ void gfx_fill_rect(UINTN x, UINTN y, UINTN w, UINTN h, UINT32 color) {
 		if (y + h > gTargetH)
 			h = gTargetH - y;
 	}
-	asm_fill_rect(gTarget, gTargetStride, x, y, w, h, color);
+	for (UINTN yy = y; yy < y + h; ++yy)
+		for (UINTN xx = x; xx < x + w; ++xx)
+			gTarget[yy * gTargetStride + xx] = color;
 }
 
 void gfx_draw_triangle(int x0, int y0, int x1, int y1, int x2, int y2, UINT32 color) {

@@ -37,6 +37,8 @@ typedef struct {
 
 LP_API int lp_window_open(int w, int h, UINT32 **pixels, UINTN *sw, UINTN *sh, UINTN *stride);
 LP_API void lp_window_close(int id);
+LP_API int lp_window_should_close(void);
+LP_API void lp_window_set_close(int pid);
 LP_API int lp_task_list(LPTaskInfo *out, int max);
 LP_API int lp_task_kill(int pid);
 LP_API void lp_set_focus(int pid);

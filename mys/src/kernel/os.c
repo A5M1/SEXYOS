@@ -11,6 +11,7 @@
 #include "linux_abi.h"
 #include "lp/gfx.h"
 #include "lp/hid.h"
+#include "lp/io.h"
 #include "paging.h"
 #include "pmm.h"
 #include "process.h"
@@ -34,7 +35,6 @@ static UINT64 gBootEpoch;
 static UINT64 gMemoryBytes;
 
 static void klog_hex(const char *label, UINT64 value);
-static void kdec(UINT64 v);
 LP_API UINT64 kapi_epoch(void);
 LP_API int kernel_spawn(const CHAR16 *path);
 LP_API int kernel_spawn_arg(const CHAR16 *path, const CHAR16 *arg);
@@ -48,67 +48,71 @@ static int task_create(void (*entry)(void *), void *arg);
 static void task_yield(void);
 LP_API void kernel_yield(void);
 
+static char *append_str(char *p, const char *s, char *end) {
+	while (s && *s && p < end - 1)
+		*p++ = *s++;
+	*p = 0;
+	return p;
+}
+
+static char *append_dec(char *p, UINT64 v, char *end) {
+	char buf[21];
+	int i = 20;
+	buf[i] = 0;
+	if (!v)
+		buf[--i] = '0';
+	while (v && i > 0) {
+		buf[--i] = (char)('0' + (v % 10));
+		v /= 10;
+	}
+	return append_str(p, &buf[i], end);
+}
+
+static void emit_ascii_line(const char *s) {
+	if (gConsoleToScreen && s) {
+		CHAR16 wide[256];
+		UINTN i = 0;
+		while (s[i] && i + 1 < sizeof(wide) / sizeof(wide[0])) {
+			wide[i] = (CHAR16)(UINT8)s[i];
+			++i;
+		}
+		wide[i] = 0;
+		if (kplatform_console_write(wide))
+			return;
+	}
+	serial_write(s);
+}
+
 static void klog_hex(const char *label, UINT64 value) {
 	char buf[19];
+	char line[256];
+	char *p = line;
+	char *end = line + sizeof(line);
 	int i;
 	buf[0] = '0';
 	buf[1] = 'x';
 	for (i = 0; i < 16; ++i)
 		buf[2 + i] = "0123456789abcdef"[(value >> ((15 - i) * 4)) & 0xF];
 	buf[18] = 0;
-	serial_write("[");
-	kdec(kapi_epoch());
-	serial_write("] [kernel] ");
-	serial_write(label);
-	serial_write(buf);
-	serial_write("\n");
-	if (gConsoleToScreen && gST && gST->ConOut) {
-		CHAR16 line[2] = {0, 0};
-		const char *p = "[kernel] ";
-		while (*p) {
-			line[0] = (CHAR16)*p++;
-			gST->ConOut->OutputString(gST->ConOut, line);
-		}
-		p = label;
-		while (*p) {
-			line[0] = (CHAR16)*p++;
-			gST->ConOut->OutputString(gST->ConOut, line);
-		}
-		p = buf;
-		while (*p) {
-			line[0] = (CHAR16)*p++;
-			gST->ConOut->OutputString(gST->ConOut, line);
-		}
-		line[0] = L'\r';
-		gST->ConOut->OutputString(gST->ConOut, line);
-		line[0] = L'\n';
-		gST->ConOut->OutputString(gST->ConOut, line);
-	}
+	p = append_str(p, "[", end);
+	p = append_dec(p, kapi_epoch(), end);
+	p = append_str(p, "] [kernel] ", end);
+	p = append_str(p, label, end);
+	p = append_str(p, buf, end);
+	append_str(p, "\r\n", end);
+	emit_ascii_line(line);
 }
 
 static void klog(const char *s) {
-	serial_write("[");
-	kdec(kapi_epoch());
-	serial_write("] [kernel] ");
-	serial_write(s);
-	serial_write("\n");
-	if (gConsoleToScreen && gST && gST->ConOut) {
-		CHAR16 line[2] = {0, 0};
-		const char *p = "[kernel] ";
-		while (*p) {
-			line[0] = (CHAR16)*p++;
-			gST->ConOut->OutputString(gST->ConOut, line);
-		}
-		p = s;
-		while (*p) {
-			line[0] = (CHAR16)*p++;
-			gST->ConOut->OutputString(gST->ConOut, line);
-		}
-		line[0] = L'\r';
-		gST->ConOut->OutputString(gST->ConOut, line);
-		line[0] = L'\n';
-		gST->ConOut->OutputString(gST->ConOut, line);
-	}
+	char line[256];
+	char *p = line;
+	char *end = line + sizeof(line);
+	p = append_str(p, "[", end);
+	p = append_dec(p, kapi_epoch(), end);
+	p = append_str(p, "] [kernel] ", end);
+	p = append_str(p, s, end);
+	append_str(p, "\r\n", end);
+	emit_ascii_line(line);
 }
 
 typedef struct {
@@ -166,24 +170,9 @@ LP_API UINT64 kapi_uptime_seconds(void) {
 
 LP_API UINT64 kapi_epoch(void) { return kplatform_epoch(); }
 
-static void kdec(UINT64 v) {
-	char buf[21];
-	int i = 20;
-	buf[i] = 0;
-	if (!v) {
-		serial_write("0");
-		return;
-	}
-	while (v && i > 0) {
-		buf[--i] = (char)('0' + (v % 10));
-		v /= 10;
-	}
-	serial_write(&buf[i]);
-}
-
 static void print(const CHAR16 *s) {
-	if (gConsoleToScreen)
-		kplatform_console_write(s);
+	if (gConsoleToScreen && kplatform_console_write(s))
+		return;
 	serial_write16(s);
 }
 
@@ -196,13 +185,71 @@ static void print_char(CHAR16 c) {
 
 LP_API void kapi_print(const CHAR16 *s) { print(s); }
 
+typedef struct MemFile {
+	CHAR16 path[260];
+	UINT8 *data;
+	UINTN size;
+	struct MemFile *next;
+} MemFile;
+
+static MemFile *gMemFiles;
+
 typedef struct {
 	void *data;
 	UINTN size;
 	UINTN pos;
 	int owned;
 	int urandom;
+	int writable;
+	CHAR16 path[260];
 } KFileHandle;
+
+static void file_path_norm(CHAR16 *dst, UINTN cap, const CHAR16 *src) {
+	UINTN i = 0;
+	if (!dst || !cap)
+		return;
+	while (src && src[i] && i + 1 < cap) {
+		dst[i] = (src[i] == L'/') ? L'\\' : src[i];
+		++i;
+	}
+	dst[i] = 0;
+}
+
+static MemFile *memfs_find(const CHAR16 *norm, int create) {
+	MemFile *m;
+	if (!norm)
+		return 0;
+	for (m = gMemFiles; m; m = m->next)
+		if (strcmp16(m->path, norm) == 0)
+			return m;
+	if (!create)
+		return 0;
+	m = (MemFile *)kplatform_alloc(sizeof(MemFile));
+	if (!m)
+		return 0;
+	memset(m, 0, sizeof(*m));
+	strcpy16(m->path, norm);
+	m->next = gMemFiles;
+	gMemFiles = m;
+	return m;
+}
+
+static void memfs_store(const CHAR16 *norm, const void *data, UINTN size) {
+	MemFile *m = memfs_find(norm, 1);
+	UINT8 *copy = 0;
+	if (!m)
+		return;
+	if (size) {
+		copy = (UINT8 *)kplatform_alloc(size);
+		if (!copy)
+			return;
+		memcpy(copy, data, size);
+	}
+	if (m->data)
+		kplatform_free(m->data);
+	m->data = copy;
+	m->size = size;
+}
 
 static int path_is_urandom(const CHAR16 *path) {
 	return path && (strcmp16(path, L"\\dev\\urandom") == 0 || strcmp16(path, L"/dev/urandom") == 0 ||
@@ -214,14 +261,40 @@ LP_API void *kapi_open_file(const CHAR16 *path, UINT64 mode) {
 	KFileHandle *f;
 	UINTN size = 0;
 	void *data = 0;
+	CHAR16 norm[260];
+	int writable = (mode & LP_OPEN_WRITE) ? 1 : 0;
+	int create = (mode & LP_OPEN_CREATE) ? 1 : 0;
+	int urandom = 0;
 
-	(void)mode;
 	if (!path)
 		return 0;
-	if (!path_is_urandom(path)) {
-		data = kplatform_load_file(path, &size);
-		if (!data)
+	file_path_norm(norm, sizeof(norm) / sizeof(norm[0]), path);
+	if (path_is_urandom(path)) {
+		urandom = 1;
+	} else if (create) {
+		MemFile *m = memfs_find(norm, 1);
+		if (!m)
 			return 0;
+		if (m->data) {
+			kplatform_free(m->data);
+			m->data = 0;
+		}
+		m->size = 0;
+	} else {
+		MemFile *m = memfs_find(norm, 0);
+		if (m) {
+			size = m->size;
+			if (size) {
+				data = kplatform_alloc(size);
+				if (!data)
+					return 0;
+				memcpy(data, m->data, size);
+			}
+		} else {
+			data = kplatform_load_file(path, &size);
+			if (!data && !writable)
+				return 0;
+		}
 	}
 	f = (KFileHandle *)kplatform_alloc(sizeof(KFileHandle));
 	if (!f) {
@@ -229,11 +302,14 @@ LP_API void *kapi_open_file(const CHAR16 *path, UINT64 mode) {
 			kplatform_free(data);
 		return 0;
 	}
+	memset(f, 0, sizeof(*f));
 	f->data = data;
 	f->size = size;
 	f->pos = 0;
 	f->owned = data ? 1 : 0;
-	f->urandom = data ? 0 : 1;
+	f->urandom = urandom;
+	f->writable = writable || create;
+	strcpy16(f->path, norm);
 	return f;
 }
 
@@ -263,16 +339,38 @@ LP_API UINTN kapi_read_file(void *handle, void *buffer, UINTN size) {
 }
 
 LP_API UINTN kapi_write_file(void *handle, const void *buffer, UINTN size) {
-	(void)handle;
-	(void)buffer;
-	(void)size;
-	return 0;
+	KFileHandle *f = (KFileHandle *)handle;
+	UINT8 *next;
+
+	if (!f || !f->writable)
+		return 0;
+	if (!size)
+		return 0;
+	if (!buffer)
+		return 0;
+	if (f->pos + size > f->size) {
+		next = (UINT8 *)kplatform_alloc(f->pos + size);
+		if (!next)
+			return 0;
+		if (f->data && f->size)
+			memcpy(next, f->data, f->size);
+		if (f->owned && f->data)
+			kplatform_free(f->data);
+		f->data = next;
+		f->size = f->pos + size;
+		f->owned = 1;
+	}
+	memcpy((UINT8 *)f->data + f->pos, buffer, size);
+	f->pos += size;
+	return size;
 }
 
 LP_API void kapi_close_file(void *handle) {
 	KFileHandle *f = (KFileHandle *)handle;
 	if (!f)
 		return;
+	if (f->writable && !f->urandom && f->path[0])
+		memfs_store(f->path, f->data, f->size);
 	if (f->owned && f->data)
 		kplatform_free(f->data);
 	kplatform_free(f);
@@ -294,8 +392,7 @@ LP_API void *kapi_open_dir(const CHAR16 *path) { return kplatform_open_dir(path)
 LP_API int kapi_read_dir(void *handle, CHAR16 *name, UINTN maxlen) { return kplatform_read_dir(handle, name, maxlen); }
 LP_API void kapi_close_dir(void *handle) { kplatform_close_dir(handle); }
 LP_API void *kapi_create_file(const CHAR16 *path) {
-	(void)path;
-	return 0;
+	return kapi_open_file(path, LP_OPEN_WRITE | LP_OPEN_CREATE);
 }
 LP_API void kapi_delete_file(const CHAR16 *path) { (void)path; }
 
@@ -347,7 +444,26 @@ static void print_int(INTN value) {
 	print_dec((UINT64)value);
 }
 
-static void *load_file(const CHAR16 *path, UINTN *out_size) { return kplatform_load_file(path, out_size); }
+static void *load_file(const CHAR16 *path, UINTN *out_size) {
+	CHAR16 norm[260];
+	MemFile *m;
+	file_path_norm(norm, sizeof(norm) / sizeof(norm[0]), path);
+	m = memfs_find(norm, 0);
+	if (m) {
+		UINTN size = m->size;
+		void *buf = 0;
+		if (size) {
+			buf = kplatform_alloc(size);
+			if (!buf)
+				return 0;
+			memcpy(buf, m->data, size);
+		}
+		if (out_size)
+			*out_size = size;
+		return buf;
+	}
+	return kplatform_load_file(path, out_size);
+}
 
 static void add_symbol(const char *name, void *addr) {
 	if (!name || !addr)
@@ -1377,6 +1493,28 @@ int kernel_kill_process_task(void *p) {
 	return -1;
 }
 
+LP_API void kernel_panic(const char *reason) {
+	CHAR16 wide[128];
+	UINTN i = 0;
+
+	serial_write("[panic] ");
+	serial_write(reason ? reason : "unknown");
+	serial_write("\n");
+	if (reason) {
+		while (reason[i] && i < 127) {
+			wide[i] = (CHAR16)(UINT8)reason[i];
+			++i;
+		}
+	}
+	wide[i] = 0;
+	print(L"\r\n[panic] kernel panic: ");
+	print(wide);
+	print(L"\r\n[fatal] system halted\r\n");
+	cpu_cli();
+	for (;;)
+		cpu_hlt();
+}
+
 void task_exit(void) {
 	int prev = gCurrent;
 	int next;
@@ -1436,6 +1574,7 @@ void kernel_symbols_init(void) {
 	add_symbol("kernel_spawn_task_arg", (void *)kernel_spawn_task_arg);
 	add_symbol("kernel_yield", (void *)kernel_yield);
 	add_symbol("kernel_task_create", (void *)kernel_task_create);
+	add_symbol("kernel_panic", (void *)kernel_panic);
 	add_symbol("kapi_random", (void *)kapi_random);
 	add_symbol("kapi_memory_bytes", (void *)kapi_memory_bytes);
 	add_symbol("kapi_uptime_seconds", (void *)kapi_uptime_seconds);
@@ -1496,6 +1635,7 @@ EFI_STATUS EFIAPI efi_main(EFI_HANDLE ImageHandle, EFI_SYSTEM_TABLE *SystemTable
 
 	serial_write("kernel: idt init\r\n");
 	intr_init();
+	hid_irq_enable();
 	syscall_init();
 	process_init();
 	kernel_selftest_ring3();
@@ -1573,11 +1713,10 @@ void kernel_shell(int bios) {
 		if (strcmp16(cmd, L"run") == 0) {
 			if (!arg[0]) {
 				print(L"usage: run FILE\r\n");
-			} else if (bios) {
+			} else if (bios)
 				kernel_spawn(arg);
-			} else {
+			else
 				run_native_efi(arg);
-			}
 			continue;
 		}
 		if (strcmp16(cmd, L"linux") == 0) {
@@ -1620,8 +1759,23 @@ void kernel_shell(int bios) {
 				print(L"\r\n");
 				continue;
 			}
-			for (i = 0; i < fsize; ++i)
-				print_char((CHAR16)((UINT8 *)fdata)[i]);
+			{
+				int utf16 = (fsize >= 2 && (fsize % 2) == 0);
+				for (i = 1; i < fsize; i += 2) {
+					if (((UINT8 *)fdata)[i]) {
+						utf16 = 0;
+						break;
+					}
+				}
+				if (utf16) {
+					CHAR16 *wide = (CHAR16 *)fdata;
+					for (i = 0; i < fsize / 2; ++i)
+						print_char(wide[i]);
+				} else {
+					for (i = 0; i < fsize; ++i)
+						print_char((CHAR16)((UINT8 *)fdata)[i]);
+				}
+			}
 			print(L"\r\n");
 			efi_free(fdata);
 			continue;

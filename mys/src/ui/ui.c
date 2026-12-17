@@ -30,6 +30,8 @@ typedef struct {
 	int shared;
 	UIWindowClick click;
 	void *click_user;
+	UICommand close;
+	void *close_user;
 } UiWindow;
 
 typedef struct {
@@ -225,6 +227,13 @@ void ui_window_on_click(int window, UIWindowClick fn, void *user) {
 		return;
 	gWindows[window].click = fn;
 	gWindows[window].click_user = user;
+}
+
+void ui_window_on_close(int window, UICommand fn, void *user) {
+	if (window < 0 || window >= gWindowCount)
+		return;
+	gWindows[window].close = fn;
+	gWindows[window].close_user = user;
 }
 
 int ui_window_surface(int window, UINT32 **buf, UINTN *w, UINTN *h) {
@@ -532,12 +541,18 @@ static void handle_mouse(void) {
 				continue;
 
 			if (inside(gMouseX, gMouseY, w->x + w->w - 26, w->y + 6, 18, 18)) {
-				w->visible = 0;
+				if (w->close)
+					w->close(w->close_user);
+				else
+					w->visible = 0;
 				gDirty = 1;
 				return;
 			}
 			if (inside(gMouseX, gMouseY, w->x + w->w - 48, w->y + 6, 18, 18)) {
-				w->visible = 0;
+				if (w->close)
+					w->close(w->close_user);
+				else
+					w->visible = 0;
 				gDirty = 1;
 				return;
 			}

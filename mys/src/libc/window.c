@@ -30,3 +30,11 @@ int lp_task_list(LPTaskInfo *out, int max) { return (int)__usys3(SYS_NT_TASKS, (
 int lp_task_kill(int pid) { return (int)__usys3(SYS_NT_KILL, pid, 0, 0); }
 
 void lp_set_focus(int pid) { __usys3(SYS_NT_SET_FOCUS, pid, 0, 0); }
+
+int lp_window_should_close(void) {
+	UINT64 info[2] = {0, 0};
+	__usys3(SYS_NT_WINDOW_INFO, (long)(UINTN)info, 0, 0);
+	return (int)info[0];
+}
+
+void lp_window_set_close(int pid) { __usys3(SYS_NT_WINDOW_SET_CLOSE, pid, 0, 0); }

@@ -95,9 +95,12 @@ void kplatform_free_pages(void *addr, UINTN pages) {
 	(void)pages;
 }
 
-void kplatform_console_write(const CHAR16 *s) {
-	if (gST && gST->ConOut && s)
+int kplatform_console_write(const CHAR16 *s) {
+	if (gST && gST->ConOut && s) {
 		gST->ConOut->OutputString(gST->ConOut, (CHAR16 *)s);
+		return 1;
+	}
+	return 0;
 }
 
 int kplatform_read_key(KPlatformKey *out) {

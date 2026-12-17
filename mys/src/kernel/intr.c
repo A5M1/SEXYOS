@@ -35,6 +35,8 @@ static IdtGate gOldIDT[256] __attribute__((aligned(16)));
 static volatile UINT64 gExceptionCount;
 static volatile int gExceptionActive;
 static void(LP_API *gUserFaultHandler)(struct InterruptFrame *f);
+extern void isr_stub_33(void);
+void hid_irq_handler(void);
 
 void intr_set_user_fault_handler(void(LP_API *fn)(struct InterruptFrame *f)) { gUserFaultHandler = fn; }
 
@@ -143,6 +145,17 @@ void intr_init(void) {
 	}
 
 	{
+		UINTN addr = (UINTN)isr_stub_33;
+		gIDT[33].OffsetLow = (UINT16)(addr & 0xFFFF);
+		gIDT[33].Selector = cpu_read_cs();
+		gIDT[33].Ist = 0;
+		gIDT[33].Type = 0x8E;
+		gIDT[33].OffsetMiddle = (UINT16)((addr >> 16) & 0xFFFF);
+		gIDT[33].OffsetHigh = (UINT32)(addr >> 32);
+		gIDT[33].Reserved = 0;
+	}
+
+	{
 		UINTN addr = (UINTN)int80_entry;
 		gIDT[0x80].OffsetLow = (UINT16)(addr & 0xFFFF);
 		gIDT[0x80].Selector = cpu_read_cs();
@@ -174,6 +187,10 @@ static void serial_hex(UINT64 value) {
 }
 
 void interrupt_dispatch(InterruptFrame *f) {
+	if (f->Vector == 33) {
+		hid_irq_handler();
+		return;
+	}
 	if (gExceptionActive)
 		for (;;)
 			cpu_hlt();
@@ -209,7 +226,7 @@ void interrupt_dispatch(InterruptFrame *f) {
 
 	if (f->Vector == 3) {
 		out16(L"  (breakpoint acknowledged)\r\n");
-		serial_write16(L"[exception] breakpoint handled\r\n");
+		serial_write("[exception] breakpoint acknowledged\r\n");
 		gExceptionActive = 0;
 		return;
 	}

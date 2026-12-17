@@ -30,6 +30,7 @@ LP_API void ui_window_set_surface(int window, UINT32 *buf, UINTN w, UINTN h);
 LP_API void ui_window_clear_lines(int window);
 LP_API int ui_window_info(int window, UIWindowInfo *info);
 LP_API void ui_window_on_click(int window, UIWindowClick fn, void *user);
+LP_API void ui_window_on_close(int window, UICommand fn, void *user);
 LP_API void ui_reset_target(void);
 
 LP_API void ui_add_icon(const char *label, const UINT32 *pixels, UINTN w, UINTN h, UICommand command, void *user);

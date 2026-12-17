@@ -29,6 +29,7 @@ typedef struct Process {
 	char name[32];
 	int is_task;
 	int window_id;
+	int window_should_close;
 	UINT64 cr3;
 	UINT64 entry;
 	UINT64 image_base;
@@ -82,5 +83,7 @@ LP_API void process_task_entry(void *arg);
 LP_API void process_ring3_smoke(void);
 
 LP_API void process_user_fault(struct InterruptFrame *f);
+
+LP_API void *process_lookup(int pid);
 
 #endif

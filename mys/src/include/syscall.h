@@ -20,6 +20,7 @@ typedef INT64 NTSTATUS;
 #define SYS_EFAULT 14
 #define SYS_EINVAL 22
 #define SYS_ENOSYS 38
+#define SYS_ESRCH 34
 
 #define SYS_READ 0
 #define SYS_WRITE 1
@@ -62,6 +63,8 @@ typedef INT64 NTSTATUS;
 #define SYS_NT_SET_FOCUS (SYS_NT_BASE + 23)
 #define SYS_NT_WINDOW_OPEN (SYS_NT_BASE + 24)
 #define SYS_NT_WINDOW_CLOSE (SYS_NT_BASE + 25)
+#define SYS_NT_WINDOW_INFO (SYS_NT_BASE + 26)
+#define SYS_NT_WINDOW_SET_CLOSE (SYS_NT_BASE + 27)
 
 typedef struct {
 	UINT64 nr;

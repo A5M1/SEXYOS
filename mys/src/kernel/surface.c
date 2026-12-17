@@ -19,6 +19,7 @@ struct Surface {
 	UINTN pages;
 	int id;
 	int refs;
+	int owner_pid;
 	Surface *next;
 };
 
@@ -57,9 +58,19 @@ Surface *surface_create(UINT32 width, UINT32 height) {
 	surface->pages = pages;
 	surface->id = 0;
 	surface->refs = 1;
+	surface->owner_pid = 0;
 	surface->next = 0;
 	return surface;
 }
+
+void surface_set_owner(Surface *surface, int pid) {
+	if (surface)
+		surface->owner_pid = pid;
+}
+
+int surface_owner(Surface *surface) { return surface ? surface->owner_pid : -1; }
+
+int surface_published(Surface *surface) { return surface ? surface->id > 0 : 0; }
 
 int surface_publish(Surface *surface) {
 	if (!surface)

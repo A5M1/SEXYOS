@@ -20,5 +20,8 @@ LP_API Surface *surface_lookup(int id);
 LP_API void surface_ref(Surface *surface);
 LP_API void surface_unref(Surface *surface);
 LP_API void surface_kernel_info(Surface *surface, SurfaceInfo *info);
+LP_API void surface_set_owner(Surface *surface, int pid);
+LP_API int surface_owner(Surface *surface);
+LP_API int surface_published(Surface *surface);
 
 #endif

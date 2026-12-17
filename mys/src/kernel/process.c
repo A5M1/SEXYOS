@@ -14,6 +14,7 @@
 
 extern int kernel_spawn_process_task(void *p, UINT64 cr3, UINT64 rsp0);
 extern void kernel_task_exit(void);
+extern void kernel_panic(const char *reason);
 
 #define KERNEL_STACK_PAGES 16
 
@@ -109,6 +110,8 @@ int process_kill(int pid) {
 		if (gProcs[i].state != 0 && gProcs[i].pid == pid) {
 			if (&gProcs[i] == gCurrent)
 				return -1;
+			if (gProcs[i].is_task && !gProcs[i].window_id)
+				kernel_panic("attempt to kill kernel task");
 			kernel_kill_process_task(&gProcs[i]);
 			process_destroy(&gProcs[i]);
 			return 0;
@@ -661,4 +664,14 @@ void process_ring3_smoke(void) {
 	process_set_current(0);
 	process_destroy(p);
 	serial_write("ring3 smoke: returned to kernel\n");
+}
+
+
+LP_API void *process_lookup(int pid) {
+	int i;
+	for (i = 0; i < PROC_MAX; ++i) {
+		if (gProcs[i].pid == pid)
+			return &gProcs[i];
+	}
+	return NULL;
 }
